@@ -43,7 +43,8 @@ const blend=(top,bot)=>{const a=top[3];return [top[0]*a+bot[0]*(1-a),top[1]*a+bo
 const bgOf=e=>{const st=[];let p=e;while(p){const c=parse(getComputedStyle(p).backgroundColor);if(c&&c[3]>0){st.push(c);if(c[3]>=1)break}p=p.parentElement}let b=[255,255,255,1];for(let i=st.length-1;i>=0;i--)b=blend(st[i],b);return b};
 const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)};
 const name=e=>e.tagName.toLowerCase()+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\\s+/).slice(0,2).join('.'):'');
-const vis=e=>{const s=getComputedStyle(e);if(s.visibility==='hidden'||s.display==='none'||+s.opacity===0)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
+const vis=e=>{if(e.checkVisibility&&!e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))return false; // not drawn: inside a closed details, content-visibility hidden
+  const s=getComputedStyle(e);if(s.visibility==='hidden'||s.display==='none'||+s.opacity===0)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
 const showMore=e=>{let p=e;for(let i=0;i<3&&p;i++){p=p.parentElement;if(p&&[...p.querySelectorAll('button,a,[role=button]')].some(b=>/show more|show all/i.test(b.textContent)))return true}return false};
 const fails=[];const fonts={};let texts=0;const lines=[];
 for(const e of document.body.querySelectorAll('*')){
