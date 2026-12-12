@@ -1,0 +1,100 @@
+// UX Lab engine: node engine.mjs <job.json>
+// job: {base, pages: [[name, path]], tabs: bool, only, profile, tmp, out, sizes: [[name, w, h, mobile]], css, chrome, settle_ms}
+// Opens each page (or each tab from the page's tab menu) in headless Chrome, measures the readability walls per element,
+// writes a marked picture per page and size, and <out>/results.json. Reads only: the one click is the tab menu.
+// Walls (UX_RULES.md, approved 2026-12-12): W1 contrast >= 4.5:1 (large text 3:1), W2 no cut text, W3 font >= 13 px and
+// body >= 30 px desktop / 17 px phone, W4 no sideways page scroll. Scored: tap size (24 px AA, 44 px AAA).
+// W2 exception (the owner, 2026-12-12, "Allowed with Show more"): a line clamp with a Show more button beside it passes.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+const job = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const OUT = job.out; fs.mkdirSync(OUT, { recursive: true });
+const SIZES = job.sizes || [["desk", 1920, 1080, false], ["phone", 390, 844, true]];
+const port = 9500 + Math.floor(Math.random() * 400);
+const ch = spawn(job.chrome || "C:/Program Files/Google/Chrome/Application/chrome.exe", ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=" + port, "--user-data-dir=" + (job.profile || job.tmp + "/uxlab-chrome-" + port), "about:blank"]);
+let t; for (let i = 0; i < 80 && !t; i++) { await new Promise((r) => setTimeout(r, 250)); try { t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === "page"); } catch {} }
+if (!t) { console.error("chrome did not start"); process.exit(2); }
+const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r)); let id = 0; const wait = {};
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && wait[m.id]) wait[m.id](m); };
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async (x) => { const r = await send("Runtime.evaluate", { expression: x, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) console.error("ERR", JSON.stringify(r.result.exceptionDetails).slice(0, 500)); return r.result.result?.value; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+await send("Page.enable"); await send("Runtime.enable");
+
+const MEASURE = (phone) => `(()=>{
+const W=document.documentElement.clientWidth, H=innerHeight;
+const parse=c=>{const m=c.match(/rgba?\\(([^)]+)\\)/);if(!m)return null;const p=m[1].split(/[ ,\\/]+/).filter(Boolean).map(Number);return [p[0],p[1],p[2],p.length>3?p[3]:1]};
+const lum=([r,g,b])=>{const f=v=>{v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)};return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)};
+const blend=(top,bot)=>{const a=top[3];return [top[0]*a+bot[0]*(1-a),top[1]*a+bot[1]*(1-a),top[2]*a+bot[2]*(1-a),1]};
+const bgOf=e=>{const st=[];let p=e;while(p){const c=parse(getComputedStyle(p).backgroundColor);if(c&&c[3]>0){st.push(c);if(c[3]>=1)break}p=p.parentElement}let b=[255,255,255,1];for(let i=st.length-1;i>=0;i--)b=blend(st[i],b);return b};
+const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)};
+const name=e=>e.tagName.toLowerCase()+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\\s+/).slice(0,2).join('.'):'');
+const vis=e=>{const s=getComputedStyle(e);if(s.visibility==='hidden'||s.display==='none'||+s.opacity===0)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
+const showMore=e=>{let p=e;for(let i=0;i<3&&p;i++){p=p.parentElement;if(p&&[...p.querySelectorAll('button,a,[role=button]')].some(b=>/show more|show all/i.test(b.textContent)))return true}return false};
+const fails=[];const fonts={};let texts=0;
+for(const e of document.body.querySelectorAll('*')){
+  if(e.closest('#uxmark')||!vis(e))continue;const s=getComputedStyle(e);const r=e.getBoundingClientRect();const box=[r.x,r.y+scrollY,r.width,r.height];
+  const own=[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim().length>0);
+  if(own&&!['SCRIPT','STYLE','svg'].includes(e.tagName)){
+    texts++;const px=parseFloat(s.fontSize);fonts[px]=(fonts[px]||0)+1;
+    const fg=parse(s.color);const bg=bgOf(e);const c=ratio(blend(fg,bg),bg);const bold=+s.fontWeight>=700;
+    const large=px>=24||(bold&&px>=18.66);const need=large?3:4.5;const txt=e.textContent.trim().slice(0,40);
+    const path=[];for(let q=e.parentElement,i=0;q&&q!==document.body&&i<3;q=q.parentElement,i++)path.push(name(q));
+    const hex=c=>'#'+c.slice(0,3).map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
+    if(c<need-0.005)fails.push({wall:'contrast',el:name(e),path:path.join(' < '),fg:hex(blend(fg,bg)),bg:hex(bg),text:txt,value:+c.toFixed(2),need,box});
+    if(px<13)fails.push({wall:'font-floor',el:name(e),text:txt,value:px,need:13,box});
+    const cutX=(s.textOverflow==='ellipsis'||s.overflowX==='hidden')&&e.scrollWidth>e.clientWidth+1;
+    const clamp=(s.webkitLineClamp&&s.webkitLineClamp!=='none');
+    const cutY=(s.overflowY==='hidden'||clamp)&&e.scrollHeight>e.clientHeight+1&&!(clamp&&showMore(e));
+    if(cutX||cutY)fails.push({wall:'cut-text',el:name(e),text:txt,value:cutX?(e.scrollWidth-e.clientWidth)+' px hidden sideways':(e.scrollHeight-e.clientHeight)+' px hidden below',need:'0 px',box});
+    const own2=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(' ');
+    if(own2.length>1&&/(…|\\.\\.\\.)$/.test(own2))fails.push({wall:'cut-dots',el:name(e),text:txt,value:'ends with …',need:'whole text',box});
+  }
+  let inScroll=false,p=e.parentElement;while(p&&p!==document.body){const o=getComputedStyle(p).overflowX;if(o==='auto'||o==='scroll'||o==='hidden'){inScroll=true;break}p=p.parentElement}
+  if(!inScroll&&r.right>W+0.5&&s.position!=='fixed')fails.push({wall:'past-screen',el:name(e),text:(e.textContent||'').trim().slice(0,40),value:Math.round(r.right-W)+' px past '+W,need:'0 px',box:[r.x,r.y+scrollY,Math.min(r.width,W-r.x),r.height]});
+  if(e.matches('button,a[href],input,select,textarea,[role=button],summary')){
+    const m=Math.min(r.width,r.height);if(m<24)fails.push({wall:'tap-score',el:name(e),text:(e.textContent||e.value||'').trim().slice(0,40),value:Math.round(r.width)+' x '+Math.round(r.height),need:'24 (AA), 44 (AAA)',box});
+  }
+}
+const bodyPx=parseFloat(getComputedStyle(document.body).fontSize);const needBody=${phone ? 17 : 30};
+if(bodyPx<needBody)fails.push({wall:'font-body',el:'body',text:'body text size',value:bodyPx,need:needBody,box:[0,0,0,0]});
+const sw=document.documentElement.scrollWidth;if(sw>W+1)fails.push({wall:'fits-width',el:'page',text:'page scrolls sideways',value:sw+' px wide on '+W,need:W+' px',box:[0,0,0,0]});
+return JSON.stringify({screen:W+' x '+H,root:getComputedStyle(document.documentElement).fontSize,body:bodyPx,texts,fonts,pageHeight:document.documentElement.scrollHeight,fails});
+})()`;
+
+const MARK = (list) => `(()=>{const L=${JSON.stringify(list)};const col={contrast:'#ff3b30','font-floor':'#ff9500','cut-text':'#ff2d55','cut-dots':'#ff2d55','past-screen':'#af52de','tap-score':'#ffd60a'};
+const host=document.createElement('div');host.id='uxmark';host.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:2147483647';document.body.appendChild(host);
+L.forEach((f,i)=>{if(!f.box[2])return;const d=document.createElement('div');d.style.cssText='position:absolute;box-sizing:border-box;border:2px solid '+col[f.wall]+';left:'+f.box[0]+'px;top:'+f.box[1]+'px;width:'+f.box[2]+'px;height:'+f.box[3]+'px';
+const t=document.createElement('span');t.textContent=(i+1)+' '+f.wall+' '+f.value;t.style.cssText='position:absolute;left:0;top:-15px;font:11px/14px Tahoma;background:'+col[f.wall]+';color:#000;padding:0 3px;white-space:nowrap';d.appendChild(t);host.appendChild(d)});})()`;
+const INJECT = (css) => `(()=>{let s=document.getElementById('uxlab-css');if(!s){s=document.createElement('style');s.id='uxlab-css';document.head.appendChild(s)}s.textContent=${JSON.stringify(css)}})()`;
+
+const all = {}; const SETTLE = job.settle_ms || 3500;
+const jobs = [];
+if (job.tabs) {
+  await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
+  await send("Page.navigate", { url: job.base + "/" }); await sleep(8000);
+  await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(500);
+  const names = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.tab-menu-list [role=menuitem]')].map(b=>b.childNodes[0].textContent.trim()))") || "[]");
+  if (!names.length) console.error("no tab menu: not signed in?");
+  for (const n of names) if (!job.only || job.only.includes(n.toLowerCase())) jobs.push([n.toLowerCase(), "/", n]);
+} else for (const [p, path] of job.pages) jobs.push([p, path, null]);
+for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZES) {
+  await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: mob ? 2 : 1, mobile: mob });
+  await send("Page.navigate", { url: /^(file|https?):/.test(path) ? path : job.base + path });
+  await sleep(tabName ? 6000 : SETTLE);
+  if (tabName) {
+    await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(400);
+    await ev(`[...document.querySelectorAll('.tab-menu-list [role=menuitem]')].find(b=>b.childNodes[0].textContent.trim()===${JSON.stringify(tabName)})?.click()`);
+    await sleep(5000);
+  }
+  if (job.css) { await ev(INJECT(job.css)); await sleep(600); }
+  const res = JSON.parse(await ev(MEASURE(mob)));
+  res.url = path; all[`${pname}-${sname}`] = res;
+  await ev(MARK(res.fails.filter((f) => f.box[2]).slice(0, job.max_marks || 60)));
+  const s = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: w, height: Math.min(res.pageHeight, 4000), scale: 1 }, captureBeyondViewport: true });
+  fs.writeFileSync(`${OUT}/${pname}-${sname}.png`, Buffer.from(s.result.data, "base64"));
+  const by = {}; for (const f of res.fails) by[f.wall] = (by[f.wall] || 0) + 1;
+  console.log(`${pname}-${sname}: body ${res.body}px, ${res.texts} texts`, JSON.stringify(by));
+}
+fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(all, null, 1));
+ws.close(); ch.kill(); process.exit(0);
