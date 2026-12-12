@@ -98,3 +98,40 @@ def test_writes_are_held(tmp_path):
         srv.shutdown()
     assert got == ["find"], got
     assert s["held_writes"] == 1 and s["held"][0]["what"] == "set", s["held"]
+
+
+def test_allow_writes_sends_only_test_records(tmp_path):
+    """allow_writes: a write on a test record is sent; a write on any other record stays held."""
+    import http.server
+    import threading
+    got = []
+    page = (b"<!doctype html><meta charset=utf-8><body style='font:30px Tahoma;background:#1a1a1a;color:#f8f8f8'>"
+            b"<button id=w>Write</button><p id=o></p><script>"
+            b"const P=(b)=>fetch('/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});"
+            b"document.getElementById('w').onclick=async()=>{await P({op:'update',path:'inbox/TEST1',fields:{a:1}});"
+            b"await P({op:'update',path:'inbox/REAL9',fields:{a:1}});await P({op:'set',path:'commands/c1',data:{planId:'PLANT'}});"
+            b"await P({op:'batch',writes:[{op:'update',path:'inbox/TEST1'},{op:'update',path:'inbox/REAL9'}]});document.getElementById('o').textContent='Done'};"
+            b"</script>")
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(page)
+
+        def do_POST(self):
+            b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            got.append(b.get("path") or b["op"])
+            self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(b'{"ok":true}')
+
+        def log_message(self, *a):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        flow = {"name": "w", "start": "/", "steps": [{"name": "w", "do": "click", "sel": "#w", "expect": {"sel": "#o", "text": "Done"}}]}
+        s = gate.run_flows(str(tmp_path), [flow], base=f"http://127.0.0.1:{srv.server_address[1]}", sizes=[gate.DESK],
+                           reduced_motion=False, settle_ms=800, allow_writes=["TEST1", "PLANT"])
+    finally:
+        srv.shutdown()
+    assert got == ["inbox/TEST1", "commands/c1"], got
+    assert s["held_writes"] == 2 and len(s["sent"]) == 2

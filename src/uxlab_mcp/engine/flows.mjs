@@ -33,6 +33,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const READ_OPS = new Set(["seq", "find", "get", "count", "changes"]);
 const held = []; let where = ""; const bridges = new Map(); // each bridge url -> its auth, seen on a /data read; the truth reads ask them all
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2" };
+// allow_writes (the owner, 2026-12-12: "create new test plan to try and remove after done"): a /data write is sent only
+// when every record it touches is a test record: its path names an allowed id, or a new record carries an allowed planId.
+// Everything else stays held. Sent writes are listed in "sent".
+const ALLOW = new Set(job.allow_writes || []); const sent = [];
+function sendable(body) {
+  const ws = body.op === "batch" ? body.writes || [] : [body];
+  const ok = (w) => typeof w.path === "string" && ([...ALLOW].some((x) => w.path.split("/").includes(x)) || (w.op === "set" && w.data && ALLOW.has(w.data.planId)));
+  return ws.length > 0 && ws.every(ok);
+}
 function verdict(req) {
   const m = req.method.toUpperCase(); const u = new URL(req.url);
   if (m === "GET" || m === "HEAD" || m === "OPTIONS") return "pass";
@@ -43,6 +52,7 @@ function verdict(req) {
   if (u.pathname.endsWith("/data")) {
     let op = null; try { op = JSON.parse(req.postData || "").op; } catch {} // no body seen: held (fail closed)
     if (READ_OPS.has(op)) { const a = Object.entries(req.headers).find(([k]) => k.toLowerCase() === "authorization"); if (a) bridges.set(u.origin + u.pathname.slice(0, -5), a[1]); return "pass"; }
+    if (op && ALLOW.size && sendable(JSON.parse(req.postData))) return "send:" + op;
     return "hold:" + (op || "unread body");
   }
   // the bridge's read-only paths (bridge files.py): health answer, file ticket, text, usage, folder list; /restart, /host,
@@ -54,6 +64,7 @@ function verdict(req) {
 }
 function onPaused(p) {
   const v = verdict(p.request);
+  if (v.startsWith("send:")) { let paths = []; try { const b = JSON.parse(p.request.postData); paths = (b.op === "batch" ? b.writes : [b]).map((w) => w.op + " " + w.path); } catch {} sent.push({ at: where, what: paths.join(", ").slice(0, 160) }); return send("Fetch.continueRequest", { requestId: p.requestId }); }
   if (v !== "pass") { held.push({ at: where, what: v.slice(5), url: p.request.url.slice(0, 120) }); return send("Fetch.fulfillRequest", { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "application/json" }, { name: "Access-Control-Allow-Origin", value: "*" }], body: Buffer.from('{"ok":true}').toString("base64") }); }
   if (job.dist && p.request.url.startsWith(job.base + "/") && p.request.method === "GET") {
     const u = new URL(p.request.url); let f = decodeURIComponent(u.pathname); if (p.resourceType === "Document" || f === "/") f = "/index.html";
@@ -73,7 +84,7 @@ await send("Fetch.enable", { patterns: [{ urlPattern: "*", requestStage: "Reques
 // ---- in-page probe: one transition window ------------------------------------------------------------------------
 const ARM = (expect) => `(()=>{const X=${JSON.stringify(expect || null)};
 const old=window.__ux;if(old){old.mo.disconnect();old.po&&old.po.disconnect();old.stop=1}
-const u=window.__ux={t0:null,first:null,paint:null,last:null,busy:null,result:null,live:[],shift:0,anims:0,stop:0,el:null,y0:scrollY,top0:null};
+const u=window.__ux={t0:null,first:null,paint:null,last:null,busy:null,result:null,live:[],shift:0,shiftV:0,anims:0,stop:0,el:null,y0:scrollY,top0:null};
 const inView=n=>{const e=n.nodeType===1?n:n.parentElement;if(!e||!e.isConnected||e.closest('#uxmark'))return false;if(e.checkVisibility&&!e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))return false;
   const r=e.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth};
 // the expected result counts once it is drawn, also below the fold (the owner scrolls to it)
@@ -88,14 +99,14 @@ u.mo=new MutationObserver(rs=>{if(u.t0===null||u.stop)return;const now=performan
   if(!vis)return;if(u.first===null){u.first=now;requestAnimationFrame(()=>{u.paint=performance.now()})}u.last=now;
   if(u.result===null&&seenExpect())u.result=now});
 u.mo.observe(document,{subtree:true,childList:true,attributes:true,characterData:true});
-try{u.po=new PerformanceObserver(l=>{if(u.t0===null)return;for(const x of l.getEntries())u.shift+=x.value});u.po.observe({type:'layout-shift',buffered:false})}catch{}
+try{u.po=new PerformanceObserver(l=>{if(u.t0===null)return;for(const x of l.getEntries()){u.shift+=x.value;if(!x.hadRecentInput)u.shiftV+=x.value}});u.po.observe({type:'layout-shift',buffered:false})}catch{}
 const tick=()=>{if(u.stop)return;if(u.t0!==null){const n=document.getAnimations().filter(a=>a.playState==='running'&&(a.effect?.getComputedTiming?.().duration||0)>50).length;if(n>u.anims)u.anims=n;
   if(u.result===null&&seenExpect())u.result=performance.now()}requestAnimationFrame(tick)};requestAnimationFrame(tick);
 addEventListener('pointerdown',ev=>{if(u.t0===null){u.t0=performance.now();u.el=ev.target;const r=ev.target.getBoundingClientRect();u.top0=r.top;u.y0=scrollY}},{capture:true,once:true});
 return 1})()`;
 const READ = `(()=>{const u=window.__ux;const now=performance.now();const el=u.el;const a=document.activeElement;
 const r=el&&el.isConnected?el.getBoundingClientRect():null;const rel=v=>v===null||u.t0===null?null:Math.round(v-u.t0);
-return {t0:u.t0!==null,first:rel(u.first),paint:rel(u.paint),last:rel(u.last),busy:rel(u.busy),result:rel(u.result),live:u.live.length,shift:+u.shift.toFixed(3),anims:u.anims,
+return {t0:u.t0!==null,first:rel(u.first),paint:rel(u.paint),last:rel(u.last),busy:rel(u.busy),result:rel(u.result),live:u.live.length,shift:+u.shift.toFixed(3),shiftV:+u.shiftV.toFixed(3),anims:u.anims,
   since:u.last===null?null:Math.round(now-u.last),elapsed:rel(now),scroll:Math.round(scrollY-u.y0),moved:r&&u.top0!==null?Math.round(r.top-u.top0):null,
   kept:!!(el&&el.isConnected),focus:a&&a!==document.body&&a!==document.documentElement?a.tagName.toLowerCase()+(a.id?'#'+a.id:''):'body'}})()`;
 
@@ -154,6 +165,7 @@ for (const flow of job.flows) for (const [sname, w, h, mob, reduce] of passes) {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: reduce ? "reduce" : "no-preference" }] });
   await send("Page.navigate", { url: /^(file|https?):/.test(flow.start) ? flow.start : job.base + (flow.start || "/") });
   await sleep(job.settle_ms || 4000);
+  if (job.css) { await ev(`(()=>{const s=document.createElement('style');s.id='uxlab-css';s.textContent=${JSON.stringify(job.css)};document.head.appendChild(s)})()`); await sleep(500); } // a proposed fix, shown before it is built
   for (const [i, st] of flow.steps.entries()) {
     where = `${key} ${i + 1} ${st.name}`;
     // setup: put the page in the start state the step needs, not measured (a fold the profile kept open is closed first)
@@ -173,7 +185,7 @@ for (const flow of job.flows) for (const [sname, w, h, mob, reduce] of passes) {
     while (true) { await sleep(150); m = await ev(READ); const done = (st.expect ? m.result !== null : m.first !== null) && m.since !== null && m.since > 1000;
       if (done || Date.now() - t0 > (st.timeout_ms || 12000)) break; }
     const resultMs = st.expect ? m.result : m.last;
-    const r = { step: st.name, feedback_ms: m.paint ?? m.first, result_ms: resultMs, progress_ms: m.busy, live: m.live, shift: m.shift, anims: m.anims, scroll: m.scroll, moved: m.moved, focus: m.focus, kept: m.kept, held: held.filter((x) => x.at === where).length };
+    const r = { step: st.name, feedback_ms: m.paint ?? m.first, result_ms: resultMs, progress_ms: m.busy, live: m.live, shift: m.shift, shift_vitals: m.shiftV, anims: m.anims, scroll: m.scroll, moved: m.moved, focus: m.focus, kept: m.kept, held: held.filter((x) => x.at === where).length };
     const fail = [];
     if (r.feedback_ms === null) fail.push("no visible answer to the click");
     else if (r.feedback_ms > LIMIT.feedback) fail.push(`answer after ${r.feedback_ms} ms (limit 100)`);
@@ -209,5 +221,5 @@ for (const key of Object.keys(all)) {
   const s = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: stripW, height: Math.min(hgt, 3000), scale: 1 }, captureBeyondViewport: true });
   fs.writeFileSync(`${OUT}/${key}-strip.png`, Buffer.from(s.result.data, "base64"));
 }
-fs.writeFileSync(`${OUT}/flows.json`, JSON.stringify({ limits: LIMIT, held, dialogs, bridges_seen: bridges.size, flows: all }, null, 1));
+fs.writeFileSync(`${OUT}/flows.json`, JSON.stringify({ limits: LIMIT, held, sent, allow_writes: [...ALLOW], dialogs, bridges_seen: bridges.size, flows: all }, null, 1));
 ws.close(); ch.kill(); process.exit(0);

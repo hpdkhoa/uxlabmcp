@@ -118,14 +118,16 @@ def _measure_of(fail: str) -> str:
 
 
 def run_flows(out: str, flows: list, *, base: str = "", profile: str | None = None, sizes: list | None = None,
-              dist: str = "", reduced_motion: bool = True, settle_ms: int = 4000, timeout: int = 1800) -> dict:
+              dist: str = "", reduced_motion: bool = True, settle_ms: int = 4000, timeout: int = 1800,
+              allow_writes: list | None = None, css: str = "") -> dict:
     """Drive each flow, every write held (stub answer, listed, never sent), and score each transition."""
     node = shutil.which("node")
     if not node:
         raise RuntimeError("node is not on PATH; the engine needs Node 22+ (built-in WebSocket)")
     os.makedirs(out, exist_ok=True)
     job = {"base": base.rstrip("/"), "profile": profile, "tmp": tmp_root(), "out": out.replace("\\", "/"), "sizes": sizes or [DESK, PHONE],
-           "dist": dist.replace("\\", "/").rstrip("/"), "reduced_motion": reduced_motion, "settle_ms": settle_ms, "flows": flows}
+           "dist": dist.replace("\\", "/").rstrip("/"), "reduced_motion": reduced_motion, "settle_ms": settle_ms, "flows": flows,
+           "allow_writes": allow_writes or [], "css": css}
     jf = pathlib.Path(out) / "flows-job.json"
     jf.write_text(json.dumps(job, indent=1), encoding="utf-8")
     p = subprocess.run([node, str(FLOWS), str(jf)], capture_output=True, text=True, timeout=timeout)
@@ -146,11 +148,11 @@ def summarize_flows(r: dict, out: str = "", warn: str = "") -> dict:
                 m = _measure_of(f)
                 by[m] = by.get(m, 0) + 1
             rows.append({"step": s["step"], "fails": fails, "answer_ms": s.get("feedback_ms"), "result_ms": s.get("result_ms"),
-                         "shift": s.get("shift"), "held_writes": s.get("held", 0)})
+                         "shift": s.get("shift"), "shift_vitals": s.get("shift_vitals"), "held_writes": s.get("held", 0)})
         flows[key] = {"transitions": len(rows), "failing": sum(1 for x in rows if x["fails"]), "steps": rows,
                       "strip": str(pathlib.Path(out) / f"{key}-strip.png") if out else ""}
     n = sum(f["transitions"] for f in flows.values())
     bad = sum(f["failing"] for f in flows.values())
     return {"transitions": n, "passing": n - bad, "fails_by_measure": by, "flows": flows, "held_writes": len(r["held"]),
-            "held": r["held"][:40], "dialogs": r["dialogs"], "results": str(pathlib.Path(out) / "flows.json") if out else "",
+            "held": r["held"][:40], "sent": r.get("sent", []), "dialogs": r["dialogs"], "results": str(pathlib.Path(out) / "flows.json") if out else "",
             "warnings": warn.strip()[-400:]}
