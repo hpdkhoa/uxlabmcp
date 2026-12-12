@@ -49,3 +49,13 @@ def test_compare_flags_a_grown_wall(planted, tmp_path):
     assert better["ok"], better["broken_walls"]
     worse = gate.compare(str(tmp_path / "results.json"), str(out / "results.json"))
     assert not worse["ok"] and worse["broken_walls"]
+
+
+def test_pair_run_measures_before_and_after_on_one_load(tmp_path):
+    css = ".low{color:#ddd} .tiny{font-size:14px}"
+    s = gate.run(str(tmp_path), pages=[["planted", (FIX / "planted.html").resolve().as_uri()]], css=css, pair=True, settle_ms=800)
+    c = gate.pair_compare(s["results"])
+    rows = {(r["page"], r["rule"]): r for r in c["rows"]}
+    assert rows[("planted-desk", "contrast")]["after"] < rows[("planted-desk", "contrast")]["before"]
+    assert rows[("planted-desk", "font-floor")]["after"] < rows[("planted-desk", "font-floor")]["before"]
+    assert (tmp_path / "planted-desk-after.png").exists() and c["ok"]

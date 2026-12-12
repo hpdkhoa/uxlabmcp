@@ -87,14 +87,18 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
     await ev(`[...document.querySelectorAll('.tab-menu-list [role=menuitem]')].find(b=>b.childNodes[0].textContent.trim()===${JSON.stringify(tabName)})?.click()`);
     await sleep(5000);
   }
-  if (job.css) { await ev(INJECT(job.css)); await sleep(600); }
-  const res = JSON.parse(await ev(MEASURE(mob)));
-  res.url = path; all[`${pname}-${sname}`] = res;
-  await ev(MARK(res.fails.filter((f) => f.box[2]).slice(0, job.max_marks || 60)));
-  const s = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: w, height: Math.min(res.pageHeight, 4000), scale: 1 }, captureBeyondViewport: true });
-  fs.writeFileSync(`${OUT}/${pname}-${sname}.png`, Buffer.from(s.result.data, "base64"));
-  const by = {}; for (const f of res.fails) by[f.wall] = (by[f.wall] || 0) + 1;
-  console.log(`${pname}-${sname}: body ${res.body}px, ${res.texts} texts`, JSON.stringify(by));
+  // pair: the same loaded page measured without and then with the css, so before and after share data and view
+  for (const phase of job.pair && job.css ? ["", "~after"] : [""]) {
+    if (job.css && (phase || !job.pair)) { await ev(INJECT(job.css)); await sleep(800); }
+    await ev("document.getElementById('uxmark')?.remove()");
+    const res = JSON.parse(await ev(MEASURE(mob)));
+    res.url = path; res.css = !!(job.css && (phase || !job.pair)); all[`${pname}-${sname}${phase}`] = res;
+    await ev(MARK(res.fails.filter((f) => f.box[2]).slice(0, job.max_marks || 60)));
+    const s = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: w, height: Math.min(res.pageHeight, 4000), scale: 1 }, captureBeyondViewport: true });
+    fs.writeFileSync(`${OUT}/${pname}-${sname}${phase ? "-after" : ""}.png`, Buffer.from(s.result.data, "base64"));
+    const by = {}; for (const f of res.fails) by[f.wall] = (by[f.wall] || 0) + 1;
+    console.log(`${pname}-${sname}${phase}: body ${res.body}px, ${res.texts} texts`, JSON.stringify(by));
+  }
 }
 fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(all, null, 1));
 ws.close(); ch.kill(); process.exit(0);

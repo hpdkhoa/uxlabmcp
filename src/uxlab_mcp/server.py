@@ -45,9 +45,14 @@ def measure_page(base: Annotated[str, Field(description="site root, e.g. https:/
 @mcp.tool()
 def measure_tabs(base: str, profile: Annotated[str, Field(description="Chrome profile folder the owner signed in once")],
                  out: Out = "", only: Annotated[list[str], Field(description="tab names in lower case; empty: every tab")] = [],
-                 css: str = "") -> dict:
-    """Open each tab from the page's tab menu (signed-in profile), measure both sizes, return pass and fails per tab."""
-    return gate.run(_out(out, "tabs"), base=base, tabs=True, only=only or None, profile=profile, css=css, timeout=1800)
+                 css: str = "", pair: Annotated[bool, Field(description="with css: measure each tab without and then with the css on the same load (a fair before/after)")] = True) -> dict:
+    """Open each tab from the page's tab menu (signed-in profile), measure both sizes, return pass and fails per tab.
+    With css and pair, also returns the before/after rows of the same load (pair_rows)."""
+    out = _out(out, "tabs")
+    s = gate.run(out, base=base, tabs=True, only=only or None, profile=profile, css=css, pair=bool(css) and pair, timeout=2400)
+    if css and pair:
+        s["pair_rows"] = gate.pair_compare(s["results"])
+    return s
 
 
 @mcp.tool()
