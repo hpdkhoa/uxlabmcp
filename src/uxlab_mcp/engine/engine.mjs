@@ -2,7 +2,7 @@
 // job: {base, pages: [[name, path]], tabs: bool, only, profile, tmp, out, sizes: [[name, w, h, mobile]], css, chrome, settle_ms}
 // Opens each page (or each tab from the page's tab menu) in headless Chrome, measures the readability walls per element,
 // writes a marked picture per page and size, and <out>/results.json. Reads only: the one click is the tab menu.
-// Walls (UX_RULES.md, approved 2026-12-12): W1 contrast >= 4.5:1 (large text 3:1), W2 no cut text, W3 font >= 13 px and
+// Walls (UX_RULES.md, approved 2026-12-12): W1 contrast >= 4.5:1 (large text 3:1), W2 no cut text (also the text inside a select box, and no text drawn over other text), W3 font >= 13 px and
 // body >= 30 px desktop / 17 px phone, W4 no sideways page scroll. Scored: tap size (24 px AA, 44 px AAA).
 // W2 exception (the owner, 2026-12-12, "Allowed with Show more"): a line clamp with a Show more button beside it passes.
 import { spawn } from "node:child_process";
@@ -31,7 +31,7 @@ const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+0.05)/(Math.mi
 const name=e=>e.tagName.toLowerCase()+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\\s+/).slice(0,2).join('.'):'');
 const vis=e=>{const s=getComputedStyle(e);if(s.visibility==='hidden'||s.display==='none'||+s.opacity===0)return false;const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
 const showMore=e=>{let p=e;for(let i=0;i<3&&p;i++){p=p.parentElement;if(p&&[...p.querySelectorAll('button,a,[role=button]')].some(b=>/show more|show all/i.test(b.textContent)))return true}return false};
-const fails=[];const fonts={};let texts=0;
+const fails=[];const fonts={};let texts=0;const lines=[];
 for(const e of document.body.querySelectorAll('*')){
   if(e.closest('#uxmark')||!vis(e))continue;const s=getComputedStyle(e);const r=e.getBoundingClientRect();const box=[r.x,r.y+scrollY,r.width,r.height];
   const own=[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim().length>0);
@@ -49,20 +49,39 @@ for(const e of document.body.querySelectorAll('*')){
     if(cutX||cutY)fails.push({wall:'cut-text',el:name(e),text:txt,value:cutX?(e.scrollWidth-e.clientWidth)+' px hidden sideways':(e.scrollHeight-e.clientHeight)+' px hidden below',need:'0 px',box});
     const own2=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(' ');
     if(own2.length>1&&/(…|\\.\\.\\.)$/.test(own2))fails.push({wall:'cut-dots',el:name(e),text:txt,value:'ends with …',need:'whole text',box});
+    // the glyph boxes of its own text lines, for the overlap wall (the owner, 2026-12-12: "Add both as walls")
+    for(const n of e.childNodes){if(n.nodeType!==3||!n.textContent.trim())continue;const rg=document.createRange();rg.selectNodeContents(n);
+      for(const q of rg.getClientRects()){let L=q.left,T=q.top,R=q.right,B=q.bottom;
+        // only the part that shows: cut by every box on the way up that hides its overflow (a clamp's hidden lines draw nothing)
+        for(let c=e;c&&c!==document.body;c=c.parentElement){const cs=getComputedStyle(c);if(cs.overflowX!=='visible'||cs.overflowY!=='visible'){const b=c.getBoundingClientRect();L=Math.max(L,b.left);T=Math.max(T,b.top);R=Math.min(R,b.right);B=Math.min(B,b.bottom)}}
+        if(R-L>1&&B-T>1)lines.push({e,txt,x:L,y:T+scrollY,w:R-L,h:B-T})}}
   }
+  // W2 select text: the picked option's text wider than the box can show (the arrow takes 20 px unless appearance is none)
+  if(e.tagName==='SELECT'&&e.selectedIndex>=0){const o=e.options[e.selectedIndex];const t=(o?o.text:'').trim();
+    if(t){const cv=(window.__uxcv||(window.__uxcv=document.createElement('canvas'))).getContext('2d');cv.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
+      const need=cv.measureText(t).width,arrow=s.appearance==='none'||s.webkitAppearance==='none'?0:20;
+      const room=e.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)-arrow;
+      if(need>room+1)fails.push({wall:'cut-text',el:name(e),text:t.slice(0,40),value:Math.round(need-room)+' px of the picked text hidden in the select',need:'0 px',box})}}
   let inScroll=false,p=e.parentElement;while(p&&p!==document.body){const o=getComputedStyle(p).overflowX;if(o==='auto'||o==='scroll'||o==='hidden'){inScroll=true;break}p=p.parentElement}
   if(!inScroll&&r.right>W+0.5&&s.position!=='fixed')fails.push({wall:'past-screen',el:name(e),text:(e.textContent||'').trim().slice(0,40),value:Math.round(r.right-W)+' px past '+W,need:'0 px',box:[r.x,r.y+scrollY,Math.min(r.width,W-r.x),r.height]});
   if(e.matches('button,a[href],input,select,textarea,[role=button],summary')){
     const m=Math.min(r.width,r.height);if(m<24)fails.push({wall:'tap-score',el:name(e),text:(e.textContent||e.value||'').trim().slice(0,40),value:Math.round(r.width)+' x '+Math.round(r.height),need:'24 (AA), 44 (AAA)',box});
   }
 }
+// W2 text overlap: two texts drawn on top of each other (neither holds the other), counted once per pair of elements.
+// A pair counts when the glyph boxes cross by more than 4 px sideways and more than a third of the shorter line's height.
+{const cell=200,grid=new Map(),seen=new Set();let uid=0;lines.forEach((l,i)=>{for(let gx=Math.floor(l.x/cell);gx<=Math.floor((l.x+l.w)/cell);gx++)for(let gy=Math.floor(l.y/cell);gy<=Math.floor((l.y+l.h)/cell);gy++){const k=gx+','+gy;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(i)}});
+for(const ids of grid.values())for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++){const A=lines[ids[a]],B=lines[ids[b]];if(A.e===B.e||A.e.contains(B.e)||B.e.contains(A.e))continue;
+  const ox=Math.min(A.x+A.w,B.x+B.w)-Math.max(A.x,B.x),oy=Math.min(A.y+A.h,B.y+B.h)-Math.max(A.y,B.y);if(ox<=4||oy<=Math.min(A.h,B.h)/3)continue;
+  for(const x of [A.e,B.e])if(x.__uxid===undefined)x.__uxid=++uid;const key=Math.min(A.e.__uxid,B.e.__uxid)+'|'+Math.max(A.e.__uxid,B.e.__uxid);if(seen.has(key))continue;seen.add(key);
+  fails.push({wall:'text-overlap',el:name(A.e)+' + '+name(B.e),text:(A.txt+' / '+B.txt).slice(0,60),value:Math.round(ox)+' x '+Math.round(oy)+' px drawn over each other',need:'0 px',box:[Math.max(A.x,B.x),Math.max(A.y,B.y),Math.max(ox,4),Math.max(oy,4)]})}}
 const bodyPx=parseFloat(getComputedStyle(document.body).fontSize);const needBody=${phone ? 17 : 30};
 if(bodyPx<needBody)fails.push({wall:'font-body',el:'body',text:'body text size',value:bodyPx,need:needBody,box:[0,0,0,0]});
 const sw=document.documentElement.scrollWidth;if(sw>W+1)fails.push({wall:'fits-width',el:'page',text:'page scrolls sideways',value:sw+' px wide on '+W,need:W+' px',box:[0,0,0,0]});
 return JSON.stringify({screen:W+' x '+H,root:getComputedStyle(document.documentElement).fontSize,body:bodyPx,texts,fonts,pageHeight:document.documentElement.scrollHeight,fails});
 })()`;
 
-const MARK = (list) => `(()=>{const L=${JSON.stringify(list)};const col={contrast:'#ff3b30','font-floor':'#ff9500','cut-text':'#ff2d55','cut-dots':'#ff2d55','past-screen':'#af52de','tap-score':'#ffd60a'};
+const MARK = (list) => `(()=>{const L=${JSON.stringify(list)};const col={contrast:'#ff3b30','font-floor':'#ff9500','cut-text':'#ff2d55','cut-dots':'#ff2d55','text-overlap':'#ff2d55','past-screen':'#af52de','tap-score':'#ffd60a'};
 const host=document.createElement('div');host.id='uxmark';host.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:2147483647';document.body.appendChild(host);
 L.forEach((f,i)=>{if(!f.box[2])return;const d=document.createElement('div');d.style.cssText='position:absolute;box-sizing:border-box;border:2px solid '+col[f.wall]+';left:'+f.box[0]+'px;top:'+f.box[1]+'px;width:'+f.box[2]+'px;height:'+f.box[3]+'px';
 const t=document.createElement('span');t.textContent=(i+1)+' '+f.wall+' '+f.value;t.style.cssText='position:absolute;left:0;top:-15px;font:11px/14px Tahoma;background:'+col[f.wall]+';color:#000;padding:0 3px;white-space:nowrap';d.appendChild(t);host.appendChild(d)});})()`;
@@ -91,6 +110,7 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
   for (const phase of job.pair && job.css ? ["", "~after"] : [""]) {
     if (job.css && (phase || !job.pair)) { await ev(INJECT(job.css)); await sleep(800); }
     await ev("document.getElementById('uxmark')?.remove()");
+    await ev("document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))"); // painted before it is read
     const res = JSON.parse(await ev(MEASURE(mob)));
     res.url = path; res.css = !!(job.css && (phase || !job.pair)); all[`${pname}-${sname}${phase}`] = res;
     await ev(MARK(res.fails.filter((f) => f.box[2] && (!job.mark || job.mark.includes(f.wall))).slice(0, job.max_marks || 60)));

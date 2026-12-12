@@ -30,6 +30,16 @@ def test_every_planted_fail_is_caught(planted):
     assert not s["pass"]
 
 
+def test_overlap_and_select_text_are_walls(planted):
+    # the owner, 2026-12-12: "Add both as walls" (text drawn over text; the text inside a select box)
+    s, out = planted
+    r = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    for size in ("desk", "phone"):
+        assert s["pages"][f"planted-{size}"]["walls"].get("text-overlap", 0) == 1
+        cuts = [f for f in r[f"planted-{size}"]["fails"] if f["wall"] == "cut-text" and f["el"].startswith("select")]
+        assert cuts and "hidden in the select" in cuts[0]["value"], cuts
+
+
 def test_clamp_with_show_more_passes(planted):
     _, out = planted
     r = json.loads((out / "results.json").read_text(encoding="utf-8"))

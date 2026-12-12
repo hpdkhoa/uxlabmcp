@@ -12,7 +12,7 @@ import tempfile
 
 ENGINE = pathlib.Path(__file__).parent / "engine" / "engine.mjs"
 RULES = pathlib.Path(__file__).parent / "data" / "UX_RULES.md"
-WALLS = ("contrast", "font-floor", "font-body", "cut-text", "cut-dots", "past-screen", "fits-width")
+WALLS = ("contrast", "font-floor", "font-body", "cut-text", "cut-dots", "text-overlap", "past-screen", "fits-width")
 SCORED = ("tap-score",)
 DESK = ["desk", 1920, 1080, False]
 PHONE = ["phone", 390, 844, True]

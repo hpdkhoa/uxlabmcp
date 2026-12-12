@@ -11,7 +11,7 @@ Picks: "Sourced research + your rules" (dec:702); "Readability walls" (dec:705);
 | Id | Rule | Measure | Source |
 |---|---|---|---|
 | W1 | Text contrast at least 4.5:1; large text (24 px, or 18.66 px bold) at least 3:1 | computed text colour over the real background behind it, WCAG ratio | WCAG 2.2 SC 1.4.3, AA, read from w3.org/TR/WCAG22 on 2026-12-12 |
-| W2 | No cut or overflowing text: no "...", no line clamp hiding text, nothing past the screen | element with ellipsis, clamp or hidden overflow whose content is larger than its box; element right edge past the screen | the owner 2026-12-08 (word wrap, "every textbox"); ATTENTION.md B8; WCAG 2.2 SC 1.4.10 |
+| W2 | No cut or overflowing text: no "...", no line clamp hiding text, nothing past the screen | element with ellipsis, clamp or hidden overflow whose content is larger than its box; element right edge past the screen; the picked text of a select wider than its box; two texts whose shown glyph boxes cross (more than 4 px sideways and a third of the line height) | the owner 2026-12-08 (word wrap, "every textbox"); ATTENTION.md B8; WCAG 2.2 SC 1.4.10 |
 | W3 | Font size: body at least 30 px desktop and 17 px phone; no text below 13 px anywhere | computed font size of every text element and of body | the owner, round 2 "Your style + floor"; responsive-web-style skill (2026-11-03) |
 | W4 | The page fits 390 px: no sideways page scroll on an iPhone 13 Pro (390 x 844) | page scroll width at 390 px | the owner 2026-11-10 and 2026-12-08 (iPhone 13 Pro); WCAG 2.2 SC 1.4.10 (320 CSS px) |
 
@@ -45,3 +45,4 @@ Picks: "Sourced research + your rules" (dec:702); "Readability walls" (dec:705);
 - 2026-11-17 phone link reload; 2026-11-20 every section folds; 2026-11-19 board rules B1 to B10
 - 2026-12-08 word wrap in every box, phone text box size, iPhone 13 Pro default
 - Conflict found and settled: dec:261 asks a 4-line clamp with Show more on long replies; W2 forbids hidden text. The owner, 2026-12-12: "Allowed with Show more". A clamp counts as a cut only when no Show more sits beside it.
+- 2026-12-12, the owner (188a1960): "Add both as walls": text drawn over other text and the text inside a select box are W2 fails.
