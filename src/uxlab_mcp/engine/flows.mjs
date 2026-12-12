@@ -102,13 +102,14 @@ u.mo.observe(document,{subtree:true,childList:true,attributes:true,characterData
 try{u.po=new PerformanceObserver(l=>{if(u.t0===null)return;for(const x of l.getEntries()){u.shift+=x.value;if(!x.hadRecentInput)u.shiftV+=x.value}});u.po.observe({type:'layout-shift',buffered:false})}catch{}
 const tick=()=>{if(u.stop)return;if(u.t0!==null){const n=document.getAnimations().filter(a=>a.playState==='running'&&(a.effect?.getComputedTiming?.().duration||0)>50).length;if(n>u.anims)u.anims=n;
   if(u.result===null&&seenExpect())u.result=performance.now()}requestAnimationFrame(tick)};requestAnimationFrame(tick);
-addEventListener('pointerdown',ev=>{if(u.t0===null){u.t0=performance.now();u.el=ev.target;const r=ev.target.getBoundingClientRect();u.top0=r.top;u.y0=scrollY}},{capture:true,once:true});
+addEventListener('pointerdown',ev=>{if(u.t0===null){u.t0=performance.now();u.el=ev.target;const r=ev.target.getBoundingClientRect();u.top0=r.top;u.y0=scrollY;
+  let c=ev.target.parentElement;while(c&&c!==document.body){const o=getComputedStyle(c).overflowY;if((o==='auto'||o==='scroll')&&c.scrollHeight>c.clientHeight)break;c=c.parentElement}u.sc=c&&c!==document.body?c:null;u.sc0=u.sc?u.sc.scrollTop:0}},{capture:true,once:true});
 return 1})()`;
 const READ = `(()=>{const u=window.__ux;const now=performance.now();const el=u.el;const a=document.activeElement;
 const r=el&&el.isConnected?el.getBoundingClientRect():null;const rel=v=>v===null||u.t0===null?null:Math.round(v-u.t0);
 return {t0:u.t0!==null,first:rel(u.first),paint:rel(u.paint),last:rel(u.last),busy:rel(u.busy),result:rel(u.result),live:u.live.length,shift:+u.shift.toFixed(3),shiftV:+u.shiftV.toFixed(3),anims:u.anims,
   since:u.last===null?null:Math.round(now-u.last),elapsed:rel(now),scroll:Math.round(scrollY-u.y0),moved:r&&u.top0!==null?Math.round(r.top-u.top0):null,
-  kept:!!(el&&el.isConnected),focus:a&&a!==document.body&&a!==document.documentElement?a.tagName.toLowerCase()+(a.id?'#'+a.id:''):'body'}})()`;
+  kept:!!(el&&el.isConnected),cscroll:u.sc?Math.round(u.sc.scrollTop-u.sc0):0,cname:u.sc?u.sc.tagName.toLowerCase()+(typeof u.sc.className==='string'&&u.sc.className?'.'+u.sc.className.split(' ')[0]:''):'',focus:a&&a!==document.body&&a!==document.documentElement?a.tagName.toLowerCase()+(a.id?'#'+a.id:''):'body'}})()`;
 
 // ---- actions -----------------------------------------------------------------------------------------------------
 const FIND = (s) => `(()=>{const S=${JSON.stringify(s)};const root=S.within?document.querySelector(S.within):document;if(!root)return null;
@@ -185,7 +186,7 @@ for (const flow of job.flows) for (const [sname, w, h, mob, reduce] of passes) {
     while (true) { await sleep(150); m = await ev(READ); const done = (st.expect ? m.result !== null : m.first !== null) && m.since !== null && m.since > 1000;
       if (done || Date.now() - t0 > (st.timeout_ms || 12000)) break; }
     const resultMs = st.expect ? m.result : m.last;
-    const r = { step: st.name, feedback_ms: m.paint ?? m.first, result_ms: resultMs, progress_ms: m.busy, live: m.live, shift: m.shift, shift_vitals: m.shiftV, anims: m.anims, scroll: m.scroll, moved: m.moved, focus: m.focus, kept: m.kept, held: held.filter((x) => x.at === where).length };
+    const r = { step: st.name, feedback_ms: m.paint ?? m.first, result_ms: resultMs, progress_ms: m.busy, live: m.live, shift: m.shift, shift_vitals: m.shiftV, anims: m.anims, scroll: m.scroll, box_scroll: m.cscroll, box: m.cname, moved: m.moved, focus: m.focus, kept: m.kept, held: held.filter((x) => x.at === where).length };
     const fail = [];
     if (r.feedback_ms === null) fail.push("no visible answer to the click");
     else if (r.feedback_ms > LIMIT.feedback) fail.push(`answer after ${r.feedback_ms} ms (limit 100)`);
@@ -194,7 +195,7 @@ for (const flow of job.flows) for (const [sname, w, h, mob, reduce] of passes) {
     // jump counts as Web Vitals does: not the shift in the 0.5 s after a click (the owner, 2026-12-12: "Web Vitals count")
     if (r.shift_vitals > LIMIT.shift) fail.push(`layout shift ${r.shift_vitals} (limit 0.1, Web Vitals count; ${r.shift} with the shift right after the click)`);
     // place: in the same view the used item stays where the eye left it (at most 24 px on screen), or the page did not scroll
-    if (st.view === "same" && (r.moved !== null ? Math.abs(r.moved) > LIMIT.place : Math.abs(r.scroll) > 2)) fail.push(`place lost: the used item moved ${r.moved ?? "away"} px on screen, scroll ${r.scroll} px`);
+    if (st.view === "same" && (r.moved !== null ? Math.abs(r.moved) > LIMIT.place : Math.abs(r.scroll) > 2)) fail.push(`place lost: the used item moved ${r.moved ?? "away"} px on screen, page scroll ${r.scroll} px${r.box ? `, ${r.box} scrolled ${r.box_scroll} px` : ""}`);
     if (r.focus === "body" && !r.kept) fail.push("focus dropped to the page body (the used item is gone)");
     if (st.announce && !r.live) fail.push("change not announced (no live region)");
     if (reduce && r.anims > 0) fail.push(`${r.anims} animation(s) run with reduced motion on`);
