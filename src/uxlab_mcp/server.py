@@ -70,5 +70,21 @@ def compare(before: Annotated[str, Field(description="results.json of the earlie
     return gate.compare(before, after)
 
 
+@mcp.tool()
+def measure_flows(flows: Annotated[list[dict], Field(description=(
+                      "flows: [{name, start: path or URL, steps: [{name, do: 'tab'|'click'|'wait', tab, text, sel, within, nth, "
+                      "expect: {sel, text}, view: 'same'|'new', announce: bool, truth: {shown: js returning {id: state}, "
+                      "stored: js returning {id: state} or 'planSteps:<planId>'}}]}]"))],
+                  base: str = "", profile: Annotated[str, Field(description="Chrome profile folder the owner signed in once")] = "",
+                  out: Out = "", phone: bool = True, reduced_motion: bool = True,
+                  dist: Annotated[str, Field(description="a built bundle folder served in place of the site's files")] = "") -> dict:
+    """Step and flow transitions (plan s8b, scored, never walls): drive each flow with real clicks and measure every move:
+    answer within 100 ms, progress shown on a wait over 1 s, shown state equal to the stored one within 5 s, place and
+    focus kept, layout shift at most 0.1, change announced, no animation with reduced motion. Every write is held: it
+    gets a stub answer and is listed, never sent. Returns fails per measure and one marked strip picture per flow."""
+    return gate.run_flows(_out(out, "flows"), flows, base=base, profile=profile or None,
+                          sizes=[gate.DESK, gate.PHONE] if phone else [gate.DESK], reduced_motion=reduced_motion, dist=dist)
+
+
 def main() -> None:
     mcp.run()

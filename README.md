@@ -16,6 +16,25 @@ An MCP server that measures web pages against readability walls and gives number
 | measure_tabs | open each tab from a signed-in page's tab menu (a Chrome profile signed in once) |
 | measure_file | one html file |
 | compare | before vs after per page and rule; `broken_walls` lists any wall that grew |
+| measure_flows | step and flow transitions (scored, never walls): drives each flow with real clicks, every write held |
+
+## Transitions (measure_flows)
+
+Each click in a flow is one transition, measured at both sizes and once more with reduced motion:
+
+| Measure | Pass when | Source |
+|---|---|---|
+| feedback | something on screen answers within 100 ms | NN/g response-time limits |
+| progress | a wait over 1 s shows progress (aria-busy, progressbar, spinner, "Loading…") within 1 s | NN/g |
+| truth | each shown state equals the stored state within 5 s | the owner's board rules (no stale state) |
+| place | the used item stays within 24 px on screen; focus never drops to the body | WCAG 2.4.3 |
+| jump | layout shift during the move at most 0.1 (every shift counts) | Web Vitals CLS |
+| status | a change the step names is announced in a live region | WCAG 4.1.3 |
+| motion | no animation runs with reduced motion on | WCAG 2.3.3 |
+
+Writes are held: a POST that is not a known read (bridge `/data` ops seq, find, get, count, changes; `/health`,
+`/ticket`, `/text`, `/usage`, `/list`; the Firestore Listen channel; sign-in) gets a stub `{"ok":true}` and is listed,
+never sent. One marked strip picture per flow and size: each state with its numbers, time and shift on each arrow.
 
 ## Needs
 

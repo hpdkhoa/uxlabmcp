@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planted transitions</title>
+<style>
+body{margin:0;background:#1a1a1a;color:#f8f8f8;font:30px/1.8 Tahoma}
+main{padding:16px}button{font:inherit;padding:8px 16px;margin:6px 0;display:block}
+#box{width:120px;height:60px;background:#3a7;transition:transform .4s}
+#box.go{transform:translateX(200px)}
+.calm #box{transition:none}
+@media (prefers-reduced-motion:reduce){.calm #box{transition:none}}
+.pad{height:900px}
+</style></head>
+<body><main id="m">
+<div id="top"></div>
+<p>Step s1: <span data-st="s1">now</span></p>
+<button id="good">Good</button>
+<button id="slow">Slow</button>
+<button id="jump">Jump</button>
+<button id="gone">Gone</button>
+<button id="stale">Stale</button>
+<button id="anim">Anim</button>
+<div id="box"></div>
+<p role="status" id="say"></p>
+<p id="out"></p>
+<div class="pad"></div>
+</main>
+<script>
+// Each button plants one transition the flow engine must catch (good passes, the others fail one measure each).
+window.__store = { s1: "now" };
+const $ = (s) => document.querySelector(s);
+$("#good").onclick = () => { $("#say").textContent = "Saved"; $("#out").textContent = "Good done"; };
+$("#slow").onclick = () => { setTimeout(() => { $("#out").textContent = "Slow done"; }, 1600); };
+$("#jump").onclick = () => { const d = document.createElement("div"); d.style.height = "1000px"; d.textContent = "banner"; $("#top").prepend(d); };
+$("#gone").onclick = (e) => { e.target.remove(); $("#out").textContent = "Gone done"; };
+$("#stale").onclick = () => { window.__store.s1 = "done"; $("#out").textContent = "Stale done"; }; // the shown s1 never follows
+$("#anim").onclick = () => { $("#box").classList.toggle("go"); $("#out").textContent = "Anim done"; };
+</script></body></html>

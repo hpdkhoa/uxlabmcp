@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 
 ENGINE = pathlib.Path(__file__).parent / "engine" / "engine.mjs"
+FLOWS = pathlib.Path(__file__).parent / "engine" / "flows.mjs"
 RULES = pathlib.Path(__file__).parent / "data" / "UX_RULES.md"
 WALLS = ("contrast", "font-floor", "font-body", "cut-text", "cut-dots", "text-overlap", "past-screen", "fits-width")
 SCORED = ("tap-score",)
@@ -96,3 +97,56 @@ def pair_compare(results_path: str) -> dict:
     (d / "before.json").write_text(json.dumps(before), encoding="utf-8")
     (d / "after.json").write_text(json.dumps(after), encoding="utf-8")
     return compare(str(d / "before.json"), str(d / "after.json"))
+
+
+# ---- s8b: step and flow transitions (scored, never walls; dec:705 keeps walls to readability) ----------------------
+# The owner's words (2026-12-12): "I see no steps and flow transition check, is it count as UI UX?"
+MEASURES = ("feedback", "progress", "truth", "place", "jump", "status", "motion")
+
+
+def _measure_of(fail: str) -> str:
+    for k, m in (("answer", "feedback"), ("expected result", "feedback"), ("no progress", "progress"), ("stale", "truth"),
+                 ("place lost", "place"), ("focus dropped", "place"), ("layout shift", "jump"), ("not announced", "status"),
+                 ("reduced motion", "motion")):
+        if k in fail:
+            return m
+    return "other"
+
+
+def run_flows(out: str, flows: list, *, base: str = "", profile: str | None = None, sizes: list | None = None,
+              dist: str = "", reduced_motion: bool = True, settle_ms: int = 4000, timeout: int = 1800) -> dict:
+    """Drive each flow, every write held (stub answer, listed, never sent), and score each transition."""
+    node = shutil.which("node")
+    if not node:
+        raise RuntimeError("node is not on PATH; the engine needs Node 22+ (built-in WebSocket)")
+    os.makedirs(out, exist_ok=True)
+    job = {"base": base.rstrip("/"), "profile": profile, "tmp": tmp_root(), "out": out.replace("\\", "/"), "sizes": sizes or [DESK, PHONE],
+           "dist": dist.replace("\\", "/").rstrip("/"), "reduced_motion": reduced_motion, "settle_ms": settle_ms, "flows": flows}
+    jf = pathlib.Path(out) / "flows-job.json"
+    jf.write_text(json.dumps(job, indent=1), encoding="utf-8")
+    p = subprocess.run([node, str(FLOWS), str(jf)], capture_output=True, text=True, timeout=timeout)
+    if p.returncode != 0:
+        raise RuntimeError(f"flow engine failed ({p.returncode}): {p.stderr[-800:]}")
+    return summarize_flows(json.loads((pathlib.Path(out) / "flows.json").read_text(encoding="utf-8")), out, warn=p.stderr)
+
+
+def summarize_flows(r: dict, out: str = "", warn: str = "") -> dict:
+    flows, by = {}, {m: 0 for m in MEASURES}
+    for key, v in r["flows"].items():
+        rows = []
+        for s in v["steps"]:
+            if s.get("skipped"):
+                continue
+            fails = s.get("fails", []) + ([s["error"]] if s.get("error") else [])
+            for f in fails:
+                m = _measure_of(f)
+                by[m] = by.get(m, 0) + 1
+            rows.append({"step": s["step"], "fails": fails, "answer_ms": s.get("feedback_ms"), "result_ms": s.get("result_ms"),
+                         "shift": s.get("shift"), "held_writes": s.get("held", 0)})
+        flows[key] = {"transitions": len(rows), "failing": sum(1 for x in rows if x["fails"]), "steps": rows,
+                      "strip": str(pathlib.Path(out) / f"{key}-strip.png") if out else ""}
+    n = sum(f["transitions"] for f in flows.values())
+    bad = sum(f["failing"] for f in flows.values())
+    return {"transitions": n, "passing": n - bad, "fails_by_measure": by, "flows": flows, "held_writes": len(r["held"]),
+            "held": r["held"][:40], "dialogs": r["dialogs"], "results": str(pathlib.Path(out) / "flows.json") if out else "",
+            "warnings": warn.strip()[-400:]}
