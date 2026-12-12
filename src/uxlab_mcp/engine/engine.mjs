@@ -71,7 +71,7 @@ for(const e of document.body.querySelectorAll('*')){
        const bg=parse(cs.backgroundColor);if((bg&&bg[3]>0.05)||parseFloat(cs.borderLeftWidth)>0||parseFloat(cs.borderRightWidth)>0){box=c;break}}
      if(box){const b=box.getBoundingClientRect();for(const n of e.childNodes){if(n.nodeType!==3||!n.textContent.trim())continue;const rg=document.createRange();rg.selectNodeContents(n);
        for(const q of rg.getClientRects()){const over=Math.max(q.right-b.right,b.left-q.left);
-         if(q.width>0&&over>2){fails.push({wall:'text-spill',el:name(e),text:txt,value:Math.round(over)+' px past its box ('+name(box)+')',need:'0 px',box:[q.x,q.y+scrollY,q.width,q.height]});break}}}}}
+         if(q.width>0&&over>2){fails.push({wall:'text-spill',el:name(e),path:path.join(' < '),text:txt,value:Math.round(over)+' px past its box ('+name(box)+')',need:'0 px',box:[q.x,q.y+scrollY,q.width,q.height]});break}}}}}
     // W2 word split (the owner, 2026-12-12: "the next section got overflow and word shreded on multiple lines which cannot
     // read"): a line break inside a word, where no space, hyphen or slash allows one ("dashboa|rd", "accounts| :").
     for(const n of e.childNodes){if(n.nodeType!==3)continue;const T=n.textContent;if(T.trim().length<4)continue;
@@ -80,12 +80,17 @@ for(const e of document.body.querySelectorAll('*')){
       let prevTop=null;for(let k=0;k<T.length;k++){if(/\\s/.test(T[k])){continue}
         rg.setStart(n,k);rg.setEnd(n,k+1);const q=rg.getClientRects()[0];if(!q||!q.width)continue;const top=Math.round(q.top);
         if(prevTop!==null&&top>prevTop+2&&k>0&&!/[\\s\\-\\u2010-\\u2014\\/\\u200b]/.test(T[k-1])){
-          const a=T.slice(0,k).match(/\\S*$/)[0],b=T.slice(k).match(/^\\S*/)[0];
+          let a=T.slice(0,k).match(/\\S*$/)[0],b=T.slice(k).match(/^\\S*/)[0];
+          // the token may run on in the text nodes before and after (an id inside code, a comma after a link): take the
+          // whole run of non-space text in the block that holds it, so a long token made of several nodes is seen whole
+          {const blk=e.closest('p,li,td,th,dd,dt,div,h1,h2,h3,h4,figcaption,summary,label,button')||e;const tw=document.createTreeWalker(blk,NodeFilter.SHOW_TEXT);let x,pre='',post='',seen=false;
+           while(x=tw.nextNode()){if(x===n){seen=true;continue}if(!seen)pre+=x.textContent;else post+=x.textContent}
+           if(a.length===k)a=pre.match(/\\S*$/)[0]+a;if(k+b.length===T.length)b=b+post.match(/^\\S*/)[0];}
           // a token wider than its section (or the screen line) can never fit whole: that break is allowed (a long path or id)
           const sec=e.closest('section,main,dialog')||document.body;const room=Math.min(sec.clientWidth||W,W)-32;
           const cv=(window.__uxcv||(window.__uxcv=document.createElement('canvas'))).getContext('2d');cv.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
           if(cv.measureText(a+b).width>room){prevTop=top;continue}
-          fails.push({wall:'word-split',el:name(e),text:(a+'|'+b).slice(0,40),value:'"'+a.slice(-12)+'|'+b.slice(0,12)+'" broken over 2 lines',need:'whole words',box:[q.x,q.y+scrollY,Math.max(q.width,6),q.height]})}
+          fails.push({wall:'word-split',el:name(e),path:path.join(' < '),text:(a+'|'+b).slice(0,40),value:'"'+a.slice(-12)+'|'+b.slice(0,12)+'" broken over 2 lines',need:'whole words',box:[q.x,q.y+scrollY,Math.max(q.width,6),q.height]})}
         prevTop=top}}
     // the glyph boxes of its own text lines, for the overlap wall (the owner, 2026-12-12: "Add both as walls")
     for(const n of e.childNodes){if(n.nodeType!==3||!n.textContent.trim())continue;const rg=document.createRange();rg.selectNodeContents(n);
