@@ -106,7 +106,7 @@ def test_word_split_and_spill_are_measured(planted):
     s, out = planted
     r = json.loads((out / "results.json").read_text(encoding="utf-8"))
     for size in ("desk", "phone"):
-        p = s["pages"][f"planted-{size}"]["proposed"]
+        p = s["pages"][f"planted-{size}"]["walls"]  # walls since 2026-12-12 ("Both walls")
         assert p.get("word-split", 0) >= 1 and p.get("text-spill", 0) >= 1, p
         splits = [f["value"] for f in r[f"planted-{size}"]["fails"] if f["wall"] == "word-split"]
         assert any("collabora" in v for v in splits), splits

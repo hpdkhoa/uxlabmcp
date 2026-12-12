@@ -191,7 +191,8 @@ for (const flow of job.flows) for (const [sname, w, h, mob, reduce] of passes) {
     else if (r.feedback_ms > LIMIT.feedback) fail.push(`answer after ${r.feedback_ms} ms (limit 100)`);
     if (st.expect && resultMs === null) fail.push("expected result never showed");
     if ((resultMs ?? 0) > LIMIT.progress && (r.progress_ms === null || r.progress_ms > LIMIT.progress)) fail.push(`waited ${resultMs} ms with no progress shown within 1 s`);
-    if (r.shift > LIMIT.shift) fail.push(`layout shift ${r.shift} (limit 0.1)`);
+    // jump counts as Web Vitals does: not the shift in the 0.5 s after a click (the owner, 2026-12-12: "Web Vitals count")
+    if (r.shift_vitals > LIMIT.shift) fail.push(`layout shift ${r.shift_vitals} (limit 0.1, Web Vitals count; ${r.shift} with the shift right after the click)`);
     // place: in the same view the used item stays where the eye left it (at most 24 px on screen), or the page did not scroll
     if (st.view === "same" && (r.moved !== null ? Math.abs(r.moved) > LIMIT.place : Math.abs(r.scroll) > 2)) fail.push(`place lost: the used item moved ${r.moved ?? "away"} px on screen, scroll ${r.scroll} px`);
     if (r.focus === "body" && !r.kept) fail.push("focus dropped to the page body (the used item is gone)");

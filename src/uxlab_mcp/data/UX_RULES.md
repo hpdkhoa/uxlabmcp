@@ -46,3 +46,5 @@ Picks: "Sourced research + your rules" (dec:702); "Readability walls" (dec:705);
 - 2026-12-08 word wrap in every box, phone text box size, iPhone 13 Pro default
 - Conflict found and settled: dec:261 asks a 4-line clamp with Show more on long replies; W2 forbids hidden text. The owner, 2026-12-12: "Allowed with Show more". A clamp counts as a cut only when no Show more sits beside it.
 - 2026-12-12, the owner (188a1960): "Add both as walls": text drawn over other text and the text inside a select box are W2 fails.
+- 2026-12-12, the owner (6877e6a9): "Both walls": a word broken inside itself where it would fit whole (word-split), and text drawn past the box that holds it (text-spill), are W2 fails. A path or id wider than its section may break.
+- 2026-12-12, the owner (c81a2562): "Web Vitals count": the transition jump measure (s8b, scored) leaves out the shift in the 0.5 s after a click.

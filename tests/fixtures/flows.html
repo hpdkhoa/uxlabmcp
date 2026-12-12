@@ -30,7 +30,7 @@ window.__store = { s1: "now" };
 const $ = (s) => document.querySelector(s);
 $("#good").onclick = () => { $("#say").textContent = "Saved"; $("#out").textContent = "Good done"; };
 $("#slow").onclick = () => { setTimeout(() => { $("#out").textContent = "Slow done"; }, 1600); };
-$("#jump").onclick = () => { const d = document.createElement("div"); d.style.height = "1000px"; d.textContent = "banner"; $("#top").prepend(d); };
+$("#jump").onclick = () => { setTimeout(() => { const d = document.createElement("div"); d.style.height = "1000px"; d.textContent = "banner"; $("#top").prepend(d); }, 700); }; // late: Web Vitals counts a shift 0.5 s after the click
 $("#gone").onclick = (e) => { e.target.remove(); $("#out").textContent = "Gone done"; };
 $("#stale").onclick = () => { window.__store.s1 = "done"; $("#out").textContent = "Stale done"; }; // the shown s1 never follows
 $("#anim").onclick = () => { $("#box").classList.toggle("go"); $("#out").textContent = "Anim done"; };

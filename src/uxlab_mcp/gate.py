@@ -13,11 +13,11 @@ import tempfile
 ENGINE = pathlib.Path(__file__).parent / "engine" / "engine.mjs"
 FLOWS = pathlib.Path(__file__).parent / "engine" / "flows.mjs"
 RULES = pathlib.Path(__file__).parent / "data" / "UX_RULES.md"
-WALLS = ("contrast", "font-floor", "font-body", "cut-text", "cut-dots", "text-overlap", "past-screen", "fits-width")
+# W2 grew word-split and text-spill (the owner, 2026-12-12: "Both walls")
+WALLS = ("contrast", "font-floor", "font-body", "cut-text", "cut-dots", "text-overlap", "word-split", "text-spill", "past-screen", "fits-width")
 SCORED = ("tap-score",)
-# measured and reported, not yet walls: the owner decides (2026-12-12: "the next section got overflow and word shreded on
-# multiple lines which cannot read, validate all text display")
-PROPOSED = ("word-split", "text-spill")
+# measured and reported, not yet walls (empty: word-split and text-spill became walls 2026-12-12)
+PROPOSED: tuple = ()
 DESK = ["desk", 1920, 1080, False]
 PHONE = ["phone", 390, 844, True]
 
