@@ -81,6 +81,10 @@ for(const e of document.body.querySelectorAll('*')){
         rg.setStart(n,k);rg.setEnd(n,k+1);const q=rg.getClientRects()[0];if(!q||!q.width)continue;const top=Math.round(q.top);
         if(prevTop!==null&&top>prevTop+2&&k>0&&!/[\\s\\-\\u2010-\\u2014\\/\\u200b]/.test(T[k-1])){
           const a=T.slice(0,k).match(/\\S*$/)[0],b=T.slice(k).match(/^\\S*/)[0];
+          // a token wider than its section (or the screen line) can never fit whole: that break is allowed (a long path or id)
+          const sec=e.closest('section,main,dialog')||document.body;const room=Math.min(sec.clientWidth||W,W)-32;
+          const cv=(window.__uxcv||(window.__uxcv=document.createElement('canvas'))).getContext('2d');cv.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
+          if(cv.measureText(a+b).width>room){prevTop=top;continue}
           fails.push({wall:'word-split',el:name(e),text:(a+'|'+b).slice(0,40),value:'"'+a.slice(-12)+'|'+b.slice(0,12)+'" broken over 2 lines',need:'whole words',box:[q.x,q.y+scrollY,Math.max(q.width,6),q.height]})}
         prevTop=top}}
     // the glyph boxes of its own text lines, for the overlap wall (the owner, 2026-12-12: "Add both as walls")
