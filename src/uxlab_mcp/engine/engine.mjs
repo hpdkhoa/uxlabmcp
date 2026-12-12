@@ -93,7 +93,7 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
     await ev("document.getElementById('uxmark')?.remove()");
     const res = JSON.parse(await ev(MEASURE(mob)));
     res.url = path; res.css = !!(job.css && (phase || !job.pair)); all[`${pname}-${sname}${phase}`] = res;
-    await ev(MARK(res.fails.filter((f) => f.box[2]).slice(0, job.max_marks || 60)));
+    await ev(MARK(res.fails.filter((f) => f.box[2] && (!job.mark || job.mark.includes(f.wall))).slice(0, job.max_marks || 60)));
     const s = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: w, height: Math.min(res.pageHeight, 4000), scale: 1 }, captureBeyondViewport: true });
     fs.writeFileSync(`${OUT}/${pname}-${sname}${phase ? "-after" : ""}.png`, Buffer.from(s.result.data, "base64"));
     const by = {}; for (const f of res.fails) by[f.wall] = (by[f.wall] || 0) + 1;

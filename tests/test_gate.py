@@ -59,3 +59,14 @@ def test_pair_run_measures_before_and_after_on_one_load(tmp_path):
     assert rows[("planted-desk", "contrast")]["after"] < rows[("planted-desk", "contrast")]["before"]
     assert rows[("planted-desk", "font-floor")]["after"] < rows[("planted-desk", "font-floor")]["before"]
     assert (tmp_path / "planted-desk-after.png").exists() and c["ok"]
+
+
+def test_pair_flags_a_new_fail_even_when_the_count_falls(tmp_path):
+    # two low-contrast texts fixed, one good text made bad: the count falls 2 -> 1, the new fail still breaks the wall
+    page = tmp_path / "p.html"
+    page.write_text("<!doctype html><body style='background:#1a1a1a;color:#f8f8f8;font:20px Tahoma'>"
+                    "<p class=a style='color:#444'>low one</p><p class=b style='color:#444'>low two</p><p class=c>good</p></body>", encoding="utf-8")
+    css = ".a,.b{color:#eee!important} .c{color:#333!important}"
+    s = gate.run(str(tmp_path / "o"), pages=[["p", page.resolve().as_uri()]], css=css, pair=True, settle_ms=600, sizes=[gate.DESK])
+    c = gate.pair_compare(s["results"])
+    assert any("good" in n for n in c["new_fails"]) and not c["ok"]

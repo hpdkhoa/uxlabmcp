@@ -27,14 +27,14 @@ def tmp_root() -> str:
 
 
 def run(out: str, *, base: str = "", pages: list | None = None, tabs: bool = False, only: list | None = None,
-        profile: str | None = None, sizes: list | None = None, css: str = "", pair: bool = False, settle_ms: int = 3500,
+        profile: str | None = None, sizes: list | None = None, css: str = "", pair: bool = False, mark: list | None = None, settle_ms: int = 3500,
         timeout: int = 900) -> dict:
     node = shutil.which("node")
     if not node:
         raise RuntimeError("node is not on PATH; the engine needs Node 22+ (built-in WebSocket)")
     os.makedirs(out, exist_ok=True)
     job = {"base": base.rstrip("/"), "pages": pages or [], "tabs": tabs, "only": only, "profile": profile,
-           "tmp": tmp_root(), "out": out, "sizes": sizes or [DESK, PHONE], "css": css, "pair": pair, "settle_ms": settle_ms}
+           "tmp": tmp_root(), "out": out, "sizes": sizes or [DESK, PHONE], "css": css, "pair": pair, "mark": mark, "settle_ms": settle_ms}
     jf = pathlib.Path(out) / "job.json"
     jf.write_text(json.dumps(job, indent=1), encoding="utf-8")
     p = subprocess.run([node, str(ENGINE), str(jf)], capture_output=True, text=True, timeout=timeout)
@@ -83,4 +83,14 @@ def pair_compare(results_path: str) -> dict:
     d = pathlib.Path(results_path).parent
     (d / "before.json").write_text(json.dumps(before), encoding="utf-8")
     (d / "after.json").write_text(json.dumps(after), encoding="utf-8")
-    return compare(str(d / "before.json"), str(d / "after.json"))
+    c = compare(str(d / "before.json"), str(d / "after.json"))
+    # per element: a fail in after that was not in before is a broken wall even when the page count falls
+    # (found 2026-12-12: a dark-text rule fixed 3 green chips and broke 1 blue chip; the count went down)
+    key = lambda f: (f["wall"], f["el"], f.get("path", ""), f["text"])
+    new = []
+    for page, v in after.items():
+        old = {key(f) for f in before.get(page, {}).get("fails", [])}
+        new += [f"{page} {f['wall']} {f['el']} '{f['text'][:30]}' {f['value']}" for f in v["fails"] if f["wall"] in WALLS and key(f) not in old]
+    c["new_fails"] = new
+    c["ok"] = c["ok"] and not new
+    return c
