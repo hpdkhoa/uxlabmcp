@@ -15,6 +15,9 @@ FLOWS = pathlib.Path(__file__).parent / "engine" / "flows.mjs"
 RULES = pathlib.Path(__file__).parent / "data" / "UX_RULES.md"
 WALLS = ("contrast", "font-floor", "font-body", "cut-text", "cut-dots", "text-overlap", "past-screen", "fits-width")
 SCORED = ("tap-score",)
+# measured and reported, not yet walls: the owner decides (2026-12-12: "the next section got overflow and word shreded on
+# multiple lines which cannot read, validate all text display")
+PROPOSED = ("word-split", "text-spill")
 DESK = ["desk", 1920, 1080, False]
 PHONE = ["phone", 390, 844, True]
 
@@ -29,13 +32,13 @@ def tmp_root() -> str:
 
 def run(out: str, *, base: str = "", pages: list | None = None, tabs: bool = False, only: list | None = None,
         profile: str | None = None, sizes: list | None = None, css: str = "", pair: bool = False, mark: list | None = None, settle_ms: int = 3500,
-        timeout: int = 900, dist: str = "") -> dict:
+        timeout: int = 900, dist: str = "", open_all: bool = False) -> dict:
     node = shutil.which("node")
     if not node:
         raise RuntimeError("node is not on PATH; the engine needs Node 22+ (built-in WebSocket)")
     os.makedirs(out, exist_ok=True)
     job = {"base": base.rstrip("/"), "pages": pages or [], "tabs": tabs, "only": only, "profile": profile,
-           "tmp": tmp_root(), "out": out, "sizes": sizes or [DESK, PHONE], "css": css, "pair": pair, "mark": mark, "settle_ms": settle_ms, "dist": dist.replace("\\", "/").rstrip("/")}
+           "tmp": tmp_root(), "out": out, "sizes": sizes or [DESK, PHONE], "css": css, "pair": pair, "mark": mark, "settle_ms": settle_ms, "dist": dist.replace("\\", "/").rstrip("/"), "open_all": open_all}
     jf = pathlib.Path(out) / "job.json"
     jf.write_text(json.dumps(job, indent=1), encoding="utf-8")
     p = subprocess.run([node, str(ENGINE), str(jf)], capture_output=True, text=True, timeout=timeout)
@@ -53,7 +56,8 @@ def summarize(results: dict, out: str = "", log: str = "", warn: str = "") -> di
             by[f["wall"]] = by.get(f["wall"], 0) + 1
         walls = {k: n for k, n in by.items() if k in WALLS}
         pages[key] = {"pass": not walls, "wall_fails": sum(walls.values()), "walls": walls,
-                      "scored": {k: n for k, n in by.items() if k in SCORED}, "texts": v["texts"], "body_px": v["body"],
+                      "scored": {k: n for k, n in by.items() if k in SCORED},
+                      "proposed": {k: n for k, n in by.items() if k in PROPOSED}, "texts": v["texts"], "body_px": v["body"],
                       "picture": str(pathlib.Path(out) / f"{key}.png") if out else ""}
     total = sum(p["wall_fails"] for p in pages.values())
     return {"pass": total == 0, "wall_fails": total, "pages": pages, "results": str(pathlib.Path(out) / "results.json") if out else "",
@@ -66,9 +70,9 @@ def compare(before: str, after: str) -> dict:
     a = summarize(json.loads(pathlib.Path(after).read_text(encoding="utf-8")))["pages"]
     rows, broken = [], []
     for key in sorted(set(b) | set(a)):
-        for wall in WALLS + SCORED:
-            x = b.get(key, {}).get("walls", {}).get(wall, 0) + b.get(key, {}).get("scored", {}).get(wall, 0)
-            y = a.get(key, {}).get("walls", {}).get(wall, 0) + a.get(key, {}).get("scored", {}).get(wall, 0)
+        for wall in WALLS + SCORED + PROPOSED:
+            x = sum(b.get(key, {}).get(g, {}).get(wall, 0) for g in ("walls", "scored", "proposed"))
+            y = sum(a.get(key, {}).get(g, {}).get(wall, 0) for g in ("walls", "scored", "proposed"))
             if x or y:
                 rows.append({"page": key, "rule": wall, "before": x, "after": y, "change": y - x})
                 if wall in WALLS and y > x:

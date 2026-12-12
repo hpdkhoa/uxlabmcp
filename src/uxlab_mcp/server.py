@@ -46,11 +46,12 @@ def measure_page(base: Annotated[str, Field(description="site root, e.g. https:/
 def measure_tabs(base: str, profile: Annotated[str, Field(description="Chrome profile folder the owner signed in once")],
                  out: Out = "", only: Annotated[list[str], Field(description="tab names in lower case; empty: every tab")] = [],
                  css: str = "", pair: Annotated[bool, Field(description="with css: measure each tab without and then with the css on the same load (a fair before/after)")] = True,
-                 dist: Annotated[str, Field(description="a built bundle folder (vite dist) served in place of the site's files on its own origin: measures a code change before it is deployed")] = "") -> dict:
+                 dist: Annotated[str, Field(description="a built bundle folder (vite dist) served in place of the site's files on its own origin: measures a code change before it is deployed")] = "",
+                 open_all: Annotated[bool, Field(description="open every folded section and closed details first, so all text is measured")] = False) -> dict:
     """Open each tab from the page's tab menu (signed-in profile), measure both sizes, return pass and fails per tab.
     With css and pair, also returns the before/after rows of the same load (pair_rows)."""
     out = _out(out, "tabs")
-    s = gate.run(out, base=base, tabs=True, only=only or None, profile=profile, css=css, pair=bool(css) and pair, timeout=2400, dist=dist)
+    s = gate.run(out, base=base, tabs=True, only=only or None, profile=profile, css=css, pair=bool(css) and pair, timeout=2400, dist=dist, open_all=open_all)
     if css and pair:
         s["pair_rows"] = gate.pair_compare(s["results"])
     return s

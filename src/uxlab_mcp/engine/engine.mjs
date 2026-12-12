@@ -2,7 +2,7 @@
 // job: {base, pages: [[name, path]], tabs: bool, only, profile, tmp, out, sizes: [[name, w, h, mobile]], css, chrome, settle_ms}
 // Opens each page (or each tab from the page's tab menu) in headless Chrome, measures the readability walls per element,
 // writes a marked picture per page and size, and <out>/results.json. Reads only: the one click is the tab menu.
-// Walls (UX_RULES.md, approved 2026-12-12): W1 contrast >= 4.5:1 (large text 3:1), W2 no cut text (also the text inside a select box, and no text drawn over other text), W3 font >= 13 px and
+// Walls (UX_RULES.md, approved 2026-12-12): W1 contrast >= 4.5:1 (large text 3:1), W2 no cut text (also the text inside a select box, no text drawn over other text, no word broken over two lines), W3 font >= 13 px and
 // body >= 30 px desktop / 17 px phone, W4 no sideways page scroll. Scored: tap size (24 px AA, 44 px AAA).
 // W2 exception (the owner, 2026-12-12, "Allowed with Show more"): a line clamp with a Show more button beside it passes.
 import { spawn } from "node:child_process";
@@ -64,6 +64,25 @@ for(const e of document.body.querySelectorAll('*')){
     if(cutX||cutY)fails.push({wall:'cut-text',el:name(e),text:txt,value:cutX?(e.scrollWidth-e.clientWidth)+' px hidden sideways':(e.scrollHeight-e.clientHeight)+' px hidden below',need:'0 px',box});
     const own2=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(' ');
     if(own2.length>1&&/(…|\\.\\.\\.)$/.test(own2))fails.push({wall:'cut-dots',el:name(e),text:txt,value:'ends with …',need:'whole text',box});
+    // W2 text spill: a text line drawn past the box that holds it (the nearest box with a border or a background), with
+    // nothing on the way clipping it: text running out of its card or chip
+    {let box=null;for(let c=e;c&&c!==document.body;c=c.parentElement){const cs=getComputedStyle(c);
+       if(c!==e&&(cs.overflowX!=='visible'||cs.overflowY!=='visible'))break; // clipped on the way: the cut-text check owns it
+       const bg=parse(cs.backgroundColor);if((bg&&bg[3]>0.05)||parseFloat(cs.borderLeftWidth)>0||parseFloat(cs.borderRightWidth)>0){box=c;break}}
+     if(box){const b=box.getBoundingClientRect();for(const n of e.childNodes){if(n.nodeType!==3||!n.textContent.trim())continue;const rg=document.createRange();rg.selectNodeContents(n);
+       for(const q of rg.getClientRects()){const over=Math.max(q.right-b.right,b.left-q.left);
+         if(q.width>0&&over>2){fails.push({wall:'text-spill',el:name(e),text:txt,value:Math.round(over)+' px past its box ('+name(box)+')',need:'0 px',box:[q.x,q.y+scrollY,q.width,q.height]});break}}}}}
+    // W2 word split (the owner, 2026-12-12: "the next section got overflow and word shreded on multiple lines which cannot
+    // read"): a line break inside a word, where no space, hyphen or slash allows one ("dashboa|rd", "accounts| :").
+    for(const n of e.childNodes){if(n.nodeType!==3)continue;const T=n.textContent;if(T.trim().length<4)continue;
+      const rg=document.createRange();rg.selectNodeContents(n);const rs=[...rg.getClientRects()].filter(q=>q.width>0);
+      if(rs.length<2||new Set(rs.map(q=>Math.round(q.top))).size<2)continue; // one line: nothing can split
+      let prevTop=null;for(let k=0;k<T.length;k++){if(/\\s/.test(T[k])){continue}
+        rg.setStart(n,k);rg.setEnd(n,k+1);const q=rg.getClientRects()[0];if(!q||!q.width)continue;const top=Math.round(q.top);
+        if(prevTop!==null&&top>prevTop+2&&k>0&&!/[\\s\\-\\u2010-\\u2014\\/\\u200b]/.test(T[k-1])){
+          const a=T.slice(0,k).match(/\\S*$/)[0],b=T.slice(k).match(/^\\S*/)[0];
+          fails.push({wall:'word-split',el:name(e),text:(a+'|'+b).slice(0,40),value:'"'+a.slice(-12)+'|'+b.slice(0,12)+'" broken over 2 lines',need:'whole words',box:[q.x,q.y+scrollY,Math.max(q.width,6),q.height]})}
+        prevTop=top}}
     // the glyph boxes of its own text lines, for the overlap wall (the owner, 2026-12-12: "Add both as walls")
     for(const n of e.childNodes){if(n.nodeType!==3||!n.textContent.trim())continue;const rg=document.createRange();rg.selectNodeContents(n);
       for(const q of rg.getClientRects()){let L=q.left,T=q.top,R=q.right,B=q.bottom;
@@ -96,7 +115,7 @@ const sw=document.documentElement.scrollWidth;if(sw>W+1)fails.push({wall:'fits-w
 return JSON.stringify({screen:W+' x '+H,root:getComputedStyle(document.documentElement).fontSize,body:bodyPx,texts,fonts,pageHeight:document.documentElement.scrollHeight,fails});
 })()`;
 
-const MARK = (list) => `(()=>{const L=${JSON.stringify(list)};const col={contrast:'#ff3b30','font-floor':'#ff9500','cut-text':'#ff2d55','cut-dots':'#ff2d55','text-overlap':'#ff2d55','past-screen':'#af52de','tap-score':'#ffd60a'};
+const MARK = (list) => `(()=>{const L=${JSON.stringify(list)};const col={contrast:'#ff3b30','font-floor':'#ff9500','cut-text':'#ff2d55','cut-dots':'#ff2d55','text-overlap':'#ff2d55','word-split':'#ff2d55','text-spill':'#ff2d55','past-screen':'#af52de','tap-score':'#ffd60a'};
 const host=document.createElement('div');host.id='uxmark';host.style.cssText='position:absolute;left:0;top:0;pointer-events:none;z-index:2147483647';document.body.appendChild(host);
 L.forEach((f,i)=>{if(!f.box[2])return;const d=document.createElement('div');d.style.cssText='position:absolute;box-sizing:border-box;border:2px solid '+col[f.wall]+';left:'+f.box[0]+'px;top:'+f.box[1]+'px;width:'+f.box[2]+'px;height:'+f.box[3]+'px';
 const t=document.createElement('span');t.textContent=(i+1)+' '+f.wall+' '+f.value;t.style.cssText='position:absolute;left:0;top:-15px;font:11px/14px Tahoma;background:'+col[f.wall]+';color:#000;padding:0 3px;white-space:nowrap';d.appendChild(t);host.appendChild(d)});})()`;
@@ -121,6 +140,12 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
     await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(400);
     await ev(`[...document.querySelectorAll('.tab-menu-list [role=menuitem]')].find(b=>b.childNodes[0].textContent.trim()===${JSON.stringify(tabName)})?.click()`);
     await sleep(5000);
+  }
+  // open_all: every folded section and closed details opened first, so all the text the page can show is measured (the
+  // owner, 2026-12-12: "validate all text display"); folds live in this profile's localStorage only
+  if (job.open_all) for (let r = 0; r < 4; r++) {
+    const n = await ev("(()=>{let n=0;for(const b of document.querySelectorAll('button.sec-head[aria-expanded=false]')){b.click();n++}for(const d of document.querySelectorAll('details:not([open])')){d.open=true;n++}return n})()");
+    if (!n) break; await sleep(2000);
   }
   // pair: the same loaded page measured without and then with the css, so before and after share data and view
   for (const phase of job.pair && job.css ? ["", "~after"] : [""]) {

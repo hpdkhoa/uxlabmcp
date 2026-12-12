@@ -99,3 +99,14 @@ def test_dist_serves_a_built_bundle_on_the_same_origin(tmp_path):
     assert "/index.html" in json.loads((tmp_path / "built" / "dist.json").read_text(encoding="utf-8"))["served"]
     c = gate.compare(str(tmp_path / "built" / "results.json"), str(tmp_path / "live" / "results.json"))
     assert c["new_fails"] and not c["ok"]
+
+
+def test_word_split_and_spill_are_measured(planted):
+    # the owner, 2026-12-12: "the next section got overflow and word shreded on multiple lines which cannot read"
+    s, out = planted
+    r = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    for size in ("desk", "phone"):
+        p = s["pages"][f"planted-{size}"]["proposed"]
+        assert p.get("word-split", 0) >= 1 and p.get("text-spill", 0) >= 1, p
+        splits = [f["value"] for f in r[f"planted-{size}"]["fails"] if f["wall"] == "word-split"]
+        assert any("collabora" in v for v in splits), splits
