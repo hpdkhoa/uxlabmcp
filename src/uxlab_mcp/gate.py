@@ -28,13 +28,13 @@ def tmp_root() -> str:
 
 def run(out: str, *, base: str = "", pages: list | None = None, tabs: bool = False, only: list | None = None,
         profile: str | None = None, sizes: list | None = None, css: str = "", pair: bool = False, mark: list | None = None, settle_ms: int = 3500,
-        timeout: int = 900) -> dict:
+        timeout: int = 900, dist: str = "") -> dict:
     node = shutil.which("node")
     if not node:
         raise RuntimeError("node is not on PATH; the engine needs Node 22+ (built-in WebSocket)")
     os.makedirs(out, exist_ok=True)
     job = {"base": base.rstrip("/"), "pages": pages or [], "tabs": tabs, "only": only, "profile": profile,
-           "tmp": tmp_root(), "out": out, "sizes": sizes or [DESK, PHONE], "css": css, "pair": pair, "mark": mark, "settle_ms": settle_ms}
+           "tmp": tmp_root(), "out": out, "sizes": sizes or [DESK, PHONE], "css": css, "pair": pair, "mark": mark, "settle_ms": settle_ms, "dist": dist.replace("\\", "/").rstrip("/")}
     jf = pathlib.Path(out) / "job.json"
     jf.write_text(json.dumps(job, indent=1), encoding="utf-8")
     p = subprocess.run([node, str(ENGINE), str(jf)], capture_output=True, text=True, timeout=timeout)
@@ -72,7 +72,19 @@ def compare(before: str, after: str) -> dict:
                 rows.append({"page": key, "rule": wall, "before": x, "after": y, "change": y - x})
                 if wall in WALLS and y > x:
                     broken.append(f"{key} {wall} {x} -> {y}")
-    return {"rows": rows, "broken_walls": broken, "ok": not broken}
+    new = new_fails(json.loads(pathlib.Path(before).read_text(encoding="utf-8")), json.loads(pathlib.Path(after).read_text(encoding="utf-8")))
+    return {"rows": rows, "broken_walls": broken, "new_fails": new, "ok": not broken and not new}
+
+
+def new_fails(before: dict, after: dict) -> list:
+    """Per element: a wall fail in after that was not in before (found 2026-12-12: a dark-text rule fixed 3 green
+    chips and broke 1 blue chip while the count went down)."""
+    key = lambda f: (f["wall"], f["el"], f.get("path", ""), f["text"])
+    new = []
+    for page, v in after.items():
+        old = {key(f) for f in before.get(page, {}).get("fails", [])}
+        new += [f"{page} {f['wall']} {f['el']} '{f['text'][:30]}' {f['value']}" for f in v["fails"] if f["wall"] in WALLS and key(f) not in old]
+    return new
 
 
 def pair_compare(results_path: str) -> dict:
@@ -83,14 +95,4 @@ def pair_compare(results_path: str) -> dict:
     d = pathlib.Path(results_path).parent
     (d / "before.json").write_text(json.dumps(before), encoding="utf-8")
     (d / "after.json").write_text(json.dumps(after), encoding="utf-8")
-    c = compare(str(d / "before.json"), str(d / "after.json"))
-    # per element: a fail in after that was not in before is a broken wall even when the page count falls
-    # (found 2026-12-12: a dark-text rule fixed 3 green chips and broke 1 blue chip; the count went down)
-    key = lambda f: (f["wall"], f["el"], f.get("path", ""), f["text"])
-    new = []
-    for page, v in after.items():
-        old = {key(f) for f in before.get(page, {}).get("fails", [])}
-        new += [f"{page} {f['wall']} {f['el']} '{f['text'][:30]}' {f['value']}" for f in v["fails"] if f["wall"] in WALLS and key(f) not in old]
-    c["new_fails"] = new
-    c["ok"] = c["ok"] and not new
-    return c
+    return compare(str(d / "before.json"), str(d / "after.json"))

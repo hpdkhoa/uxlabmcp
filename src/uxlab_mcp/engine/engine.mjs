@@ -15,11 +15,25 @@ const ch = spawn(job.chrome || "C:/Program Files/Google/Chrome/Application/chrom
 let t; for (let i = 0; i < 80 && !t; i++) { await new Promise((r) => setTimeout(r, 250)); try { t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === "page"); } catch {} }
 if (!t) { console.error("chrome did not start"); process.exit(2); }
 const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r)); let id = 0; const wait = {};
-ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && wait[m.id]) wait[m.id](m); };
+// dist: a built bundle served in place of the site's own files, on the site's own origin (so the signed-in profile
+// still works): measures a code change before it is deployed. Every other request goes to the site as usual.
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2" };
+const served = new Set();
+function fromDist(m) {
+  const u = new URL(m.params.request.url); let f = decodeURIComponent(u.pathname);
+  if (m.params.resourceType === "Document" || f === "/") f = "/index.html";
+  const file = job.dist + f; const ext = (f.match(/\.[a-z0-9]+$/i) || [""])[0].toLowerCase();
+  if (!f.includes("..") && fs.existsSync(file) && fs.statSync(file).isFile()) {
+    served.add(f);
+    send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: TYPES[ext] || "application/octet-stream" }, { name: "Cache-Control", value: "no-store" }], body: fs.readFileSync(file).toString("base64") });
+  } else send("Fetch.continueRequest", { requestId: m.params.requestId });
+}
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && wait[m.id]) wait[m.id](m); else if (m.method === "Fetch.requestPaused") fromDist(m); };
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async (x) => { const r = await send("Runtime.evaluate", { expression: x, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) console.error("ERR", JSON.stringify(r.result.exceptionDetails).slice(0, 500)); return r.result.result?.value; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await send("Page.enable"); await send("Runtime.enable");
+if (job.dist) { await send("Network.enable"); await send("Network.setBypassServiceWorker", { bypass: true }); await send("Fetch.enable", { patterns: [{ urlPattern: job.base + "/*", requestStage: "Request" }] }); }
 
 const MEASURE = (phone) => `(()=>{
 const W=document.documentElement.clientWidth, H=innerHeight;
@@ -120,5 +134,6 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
     console.log(`${pname}-${sname}${phase}: body ${res.body}px, ${res.texts} texts`, JSON.stringify(by));
   }
 }
+if (job.dist) { fs.writeFileSync(`${OUT}/dist.json`, JSON.stringify({ folder: job.dist, served: [...served].sort() }, null, 1)); if (!served.has("/index.html")) console.error("dist: index.html never served"); }
 fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(all, null, 1));
 ws.close(); ch.kill(); process.exit(0);

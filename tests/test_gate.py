@@ -80,3 +80,22 @@ def test_pair_flags_a_new_fail_even_when_the_count_falls(tmp_path):
     s = gate.run(str(tmp_path / "o"), pages=[["p", page.resolve().as_uri()]], css=css, pair=True, settle_ms=600, sizes=[gate.DESK])
     c = gate.pair_compare(s["results"])
     assert any("good" in n for n in c["new_fails"]) and not c["ok"]
+
+
+def test_dist_serves_a_built_bundle_on_the_same_origin(tmp_path):
+    # a code change measured before it is deployed: the page's own files come from the dist folder
+    import http.server, threading, functools
+    site = tmp_path / "site"; site.mkdir(); (site / "index.html").write_text("<!doctype html><body style='font:12px Tahoma'><p>old live page</p></body>", encoding="utf-8")
+    dist = tmp_path / "dist"; dist.mkdir(); (dist / "index.html").write_text((FIX / "clean.html").read_text(encoding="utf-8"), encoding="utf-8")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(site)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        live = gate.run(str(tmp_path / "live"), base=base, pages=[["p", "/"]], settle_ms=600)
+        built = gate.run(str(tmp_path / "built"), base=base, pages=[["p", "/"]], settle_ms=600, dist=str(dist))
+    finally:
+        srv.shutdown()
+    assert not live["pass"] and built["pass"], (live["pages"], built["pages"])
+    assert "/index.html" in json.loads((tmp_path / "built" / "dist.json").read_text(encoding="utf-8"))["served"]
+    c = gate.compare(str(tmp_path / "built" / "results.json"), str(tmp_path / "live" / "results.json"))
+    assert c["new_fails"] and not c["ok"]
