@@ -60,7 +60,7 @@ for(const e of document.body.querySelectorAll('*')){
     if(px<13)fails.push({wall:'font-floor',el:name(e),text:txt,value:px,need:13,box});
     const cutX=(s.textOverflow==='ellipsis'||s.overflowX==='hidden')&&e.scrollWidth>e.clientWidth+1;
     const clamp=(s.webkitLineClamp&&s.webkitLineClamp!=='none');
-    const cutY=(s.overflowY==='hidden'||clamp)&&e.scrollHeight>e.clientHeight+1&&!(clamp&&showMore(e));
+    const cutY=(s.overflowY==='hidden'||clamp)&&e.scrollHeight>e.clientHeight+1&&!((clamp||s.maxHeight!=='none')&&showMore(e)); // a clamp (line-clamp or max-height) with Show more beside it passes
     if(cutX||cutY)fails.push({wall:'cut-text',el:name(e),text:txt,value:cutX?(e.scrollWidth-e.clientWidth)+' px hidden sideways':(e.scrollHeight-e.clientHeight)+' px hidden below',need:'0 px',box});
     const own2=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(' ');
     if(own2.length>1&&/(…|\\.\\.\\.)$/.test(own2))fails.push({wall:'cut-dots',el:name(e),text:txt,value:'ends with …',need:'whole text',box});
