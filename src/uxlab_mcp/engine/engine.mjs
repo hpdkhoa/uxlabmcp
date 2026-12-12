@@ -106,7 +106,8 @@ const all = {}; const SETTLE = job.settle_ms || 3500;
 const jobs = [];
 if (job.tabs) {
   await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
-  await send("Page.navigate", { url: job.base + "/" }); await sleep(8000);
+  await send("Page.navigate", { url: job.base + "/" }); await sleep(4000);
+  for (let i = 0; i < 40 && !(await ev("!!document.querySelector('.tab-menu-btn')")); i++) await sleep(500); // a slow first load (dist) waits up to 20 s more
   await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(500);
   const names = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.tab-menu-list [role=menuitem]')].map(b=>b.childNodes[0].textContent.trim()))") || "[]");
   if (!names.length) console.error("no tab menu: not signed in?");
