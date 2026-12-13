@@ -63,7 +63,9 @@ for(const e of document.body.querySelectorAll('*')){
     const cutY=(s.overflowY==='hidden'||clamp)&&e.scrollHeight>e.clientHeight+1&&!((clamp||s.maxHeight!=='none')&&showMore(e)); // a clamp (line-clamp or max-height) with Show more beside it passes
     if(cutX||cutY)fails.push({wall:'cut-text',el:name(e),text:txt,value:cutX?(e.scrollWidth-e.clientWidth)+' px hidden sideways':(e.scrollHeight-e.clientHeight)+' px hidden below',need:'0 px',box});
     const own2=[...e.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent.trim()).join(' ');
-    if(own2.length>1&&/(…|\\.\\.\\.)$/.test(own2))fails.push({wall:'cut-dots',el:name(e),text:txt,value:'ends with …',need:'whole text',box});
+    // P13 (the owner, 2026-12-13: "A: gate reads ... as written"): three typed dots are written text (no code cuts with
+    // them: a draft list ending "..."); a cut by code ends with "…" and stays a fail, as does a CSS ellipsis (cut-text)
+    if(own2.length>1&&/…$/.test(own2))fails.push({wall:'cut-dots',el:name(e),text:txt,value:'ends with …',need:'whole text',box});
     // W2 text spill: a text line drawn past the box that holds it (the nearest box with a border or a background), with
     // nothing on the way clipping it: text running out of its card or chip
     {let box=null;for(let c=e;c&&c!==document.body;c=c.parentElement){const cs=getComputedStyle(c);
