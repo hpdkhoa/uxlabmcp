@@ -109,6 +109,11 @@ for(const e of document.body.querySelectorAll('*')){
         const mx=(L+R)/2,my=(T+B)/2;if(mx>=0&&my>=0&&mx<W&&my<H){const top=document.elementFromPoint(mx,my);if(top&&!e.contains(top)&&!top.contains(e)&&!(top.closest&&top.closest('#uxmark'))){let hid=false;for(let q=top;q&&!q.contains(e);q=q.parentElement){const bq=parse(getComputedStyle(q).backgroundColor);if(bq&&bq[3]>=0.95){hid=true;break}}if(hid)continue}}
         if(R-L>1&&B-T>1)lines.push({e,txt,x:L,y:T+scrollY,w:R-L,h:B-T})}}
   }
+  // W3 text inside a box (s10, 2026-12-14: a 9.8 px search box was missed): a text box has no text node; its words are its
+  // value, else its placeholder (a textarea typed in the page source has a text node, measured above). Held to the font floor at its drawn size.
+  if(!own&&(e.tagName==='TEXTAREA'||(e.tagName==='INPUT'&&!/^(checkbox|radio|range|color|file|hidden|button|submit|reset|image)$/.test(e.type)))&&(e.value||e.placeholder)){
+    texts++;const px=+(parseFloat(s.fontSize)*(e.currentCSSZoom||1)).toFixed(2);fonts[px]=(fonts[px]||0)+1;
+    if(px<13)fails.push({wall:'font-floor',el:name(e),text:(e.value||e.placeholder).trim().slice(0,40),value:px,need:13,box})}
   // W2 select text: the picked option's text wider than the box can show (the arrow takes 20 px unless appearance is none)
   if(e.tagName==='SELECT'&&e.selectedIndex>=0){const o=e.options[e.selectedIndex];const t=(o?o.text:'').trim();
     if(t){const cv=(window.__uxcv||(window.__uxcv=document.createElement('canvas'))).getContext('2d');cv.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
@@ -145,9 +150,10 @@ const jobs = [];
 if (job.tabs) {
   await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: job.base + "/" }); await sleep(4000);
+  // the menu also lists actions (Start a session, Start a plan) under the tabs, marked data-action: never opened as tabs
   for (let i = 0; i < 40 && !(await ev("!!document.querySelector('.tab-menu-btn')")); i++) await sleep(500); // a slow first load (dist) waits up to 20 s more
   await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(500);
-  const names = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.tab-menu-list [role=menuitem], .tab-menu-list [role=option]')].map(b=>b.childNodes[0].textContent.trim()))") || "[]");
+  const names = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.tab-menu-list [role=menuitem], .tab-menu-list [role=option]:not([data-action])')].map(b=>b.childNodes[0].textContent.trim()))") || "[]");
   if (!names.length) console.error("no tab menu: not signed in?");
   for (const n of names) if (!job.only || job.only.includes(n.toLowerCase())) jobs.push([n.toLowerCase(), "/", n]);
 } else for (const [p, path] of job.pages) jobs.push([p, path, null]);
@@ -157,7 +163,7 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
   await sleep(tabName ? 6000 : SETTLE);
   if (tabName) {
     await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(400);
-    await ev(`[...document.querySelectorAll('.tab-menu-list [role=menuitem], .tab-menu-list [role=option]')].find(b=>b.childNodes[0].textContent.trim()===${JSON.stringify(tabName)})?.click()`);
+    await ev(`[...document.querySelectorAll('.tab-menu-list [role=menuitem], .tab-menu-list [role=option]:not([data-action])')].find(b=>b.childNodes[0].textContent.trim()===${JSON.stringify(tabName)})?.click()`);
     await sleep(5000);
   }
   // open_all: every folded section and closed details opened first, so all the text the page can show is measured (the

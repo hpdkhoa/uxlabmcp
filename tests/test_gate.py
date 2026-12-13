@@ -120,3 +120,19 @@ def test_a_path_wider_than_its_own_line_may_break_but_not_in_a_squeezed_box(tmp_
         splits = [f["text"] for f in r[f"paths-{size}"]["fails"] if f["wall"] == "word-split"]
         assert not any("CLAUDE" in t for t in splits), splits  # the list line path: allowed
         assert any("d.md" in t or "K:" in t for t in splits), splits  # the squeezed box: still a fail
+
+
+def test_text_inside_a_box_is_held_to_the_font_floor(tmp_path):
+    # s10 (2026-12-14): the left panel search box drew its text at 9.8 px and the gate missed it: a text box has no
+    # text node, its words are its value or placeholder. A box under 13 px is a font-floor fail; one at 16 px passes.
+    page = tmp_path / "boxes.html"
+    page.write_text('<!doctype html><body style="font:30px Tahoma;background:#1a1a1a;color:#f8f8f8">'
+                    '<input id="small" placeholder="Search all sessions" style="font-size:9.8px">'
+                    '<textarea id="note" style="font-size:9px">a draft</textarea>'
+                    '<input id="ok" placeholder="Search records" style="font-size:16px">'
+                    '<input type="checkbox"></body>', encoding="utf-8")
+    s = gate.run(str(tmp_path / "out"), pages=[["boxes", page.resolve().as_uri()]], settle_ms=300)
+    r = json.loads((tmp_path / "out" / "results.json").read_text(encoding="utf-8"))
+    for size in ("desk", "phone"):
+        floor = [f for f in r[f"boxes-{size}"]["fails"] if f["wall"] == "font-floor"]
+        assert sorted(f["text"] for f in floor) == ["Search all sessions", "a draft"], floor
