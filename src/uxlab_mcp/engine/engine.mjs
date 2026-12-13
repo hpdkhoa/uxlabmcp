@@ -51,7 +51,7 @@ for(const e of document.body.querySelectorAll('*')){
   if(e.closest('#uxmark')||!vis(e))continue;const s=getComputedStyle(e);const r=e.getBoundingClientRect();const box=[r.x,r.y+scrollY,r.width,r.height];
   const own=[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim().length>0);
   if(own&&!['SCRIPT','STYLE','svg'].includes(e.tagName)){
-    texts++;const px=parseFloat(s.fontSize);fonts[px]=(fonts[px]||0)+1;
+    texts++;const px=+(parseFloat(s.fontSize)*(e.currentCSSZoom||1)).toFixed(2);fonts[px]=(fonts[px]||0)+1;
     const fg=parse(s.color);const bg=bgOf(e);const c=ratio(blend(fg,bg),bg);const bold=+s.fontWeight>=700;
     const large=px>=24||(bold&&px>=18.66);const need=large?3:4.5;const txt=e.textContent.trim().slice(0,40);
     const path=[];for(let q=e.parentElement,i=0;q&&q!==document.body&&i<3;q=q.parentElement,i++)path.push(name(q));
@@ -147,7 +147,7 @@ if (job.tabs) {
   await send("Page.navigate", { url: job.base + "/" }); await sleep(4000);
   for (let i = 0; i < 40 && !(await ev("!!document.querySelector('.tab-menu-btn')")); i++) await sleep(500); // a slow first load (dist) waits up to 20 s more
   await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(500);
-  const names = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.tab-menu-list [role=menuitem]')].map(b=>b.childNodes[0].textContent.trim()))") || "[]");
+  const names = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.tab-menu-list [role=menuitem], .tab-menu-list [role=option]')].map(b=>b.childNodes[0].textContent.trim()))") || "[]");
   if (!names.length) console.error("no tab menu: not signed in?");
   for (const n of names) if (!job.only || job.only.includes(n.toLowerCase())) jobs.push([n.toLowerCase(), "/", n]);
 } else for (const [p, path] of job.pages) jobs.push([p, path, null]);
@@ -157,7 +157,7 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
   await sleep(tabName ? 6000 : SETTLE);
   if (tabName) {
     await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(400);
-    await ev(`[...document.querySelectorAll('.tab-menu-list [role=menuitem]')].find(b=>b.childNodes[0].textContent.trim()===${JSON.stringify(tabName)})?.click()`);
+    await ev(`[...document.querySelectorAll('.tab-menu-list [role=menuitem], .tab-menu-list [role=option]')].find(b=>b.childNodes[0].textContent.trim()===${JSON.stringify(tabName)})?.click()`);
     await sleep(5000);
   }
   // open_all: every folded section and closed details opened first, so all the text the page can show is measured (the

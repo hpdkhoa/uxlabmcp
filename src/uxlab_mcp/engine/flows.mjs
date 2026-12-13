@@ -177,8 +177,8 @@ for (const flow of job.flows) for (const [sname, w, h, mob, reduce] of passes) {
     let box = null;
     if (st.do === "tab") { // the dashboard tab menu: open it (a transition of its own is not measured), then the tab
       const m = await ev(FIND({ sel: ".tab-menu-btn" })); if (m) { await click({ sel: ".tab-menu-btn" }); await sleep(500); await ev(ARM(st.expect)); await sleep(60); }
-      box = await click({ sel: ".tab-menu-list [role=menuitem]", text: st.tab });
-      if (!box) { await sleep(1500); await click({ sel: ".tab-menu-btn" }); await sleep(800); await ev(ARM(st.expect)); await sleep(60); box = await click({ sel: ".tab-menu-list [role=menuitem]", text: st.tab }); } // the menu was slow: once more
+      box = await click({ sel: ".tab-menu-list [role=menuitem], .tab-menu-list [role=option]", text: st.tab });
+      if (!box) { await sleep(1500); await click({ sel: ".tab-menu-btn" }); await sleep(800); await ev(ARM(st.expect)); await sleep(60); box = await click({ sel: ".tab-menu-list [role=menuitem], .tab-menu-list [role=option]", text: st.tab }); } // the menu was slow: once more
     } else if (st.do === "click") box = await click(st);
     if (st.do !== "wait" && !box) { rows.push({ step: st.name, error: "not found: " + JSON.stringify({ sel: st.sel, text: st.text || st.tab }) }); console.log(`${where}: not found`); break; }
     // settle: 1 s with no visible change after the expected result (or the first change), 12 s at most
