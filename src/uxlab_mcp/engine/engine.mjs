@@ -87,7 +87,11 @@ for(const e of document.body.querySelectorAll('*')){
            while(x=tw.nextNode()){if(x===n){seen=true;continue}if(!seen)pre+=x.textContent;else post+=x.textContent}
            if(a.length===k)a=pre.match(/\\S*$/)[0]+a;if(k+b.length===T.length)b=b+post.match(/^\\S*/)[0];}
           // a token wider than its section (or the screen line) can never fit whole: that break is allowed (a long path or id)
-          const sec=e.closest('section,main,dialog')||document.body;const room=Math.min(sec.clientWidth||W,W)-32;
+          const sec=e.closest('section,main,dialog')||document.body;let room=Math.min(sec.clientWidth||W,W)-32;
+          // the owner, 2026-12-13 ("Card width counts"): a token wider than the card or chip that holds it (the nearest box with a
+          // border or a background) may break too, as one wider than its section; only a path, link or id (a \ / : . _ or digit in
+          // it), so a plain word squeezed in a narrow card stays a fail (the bug of 2026-12-12)
+          if(/[\\/:._\d]/.test(a+b))for(let c=e;c&&c!==sec;c=c.parentElement){const cs=getComputedStyle(c);const bg=parse(cs.backgroundColor);if((bg&&bg[3]>0.05)||parseFloat(cs.borderLeftWidth)>0||parseFloat(cs.borderRightWidth)>0){room=Math.min(room,c.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight));break}}
           const cv=(window.__uxcv||(window.__uxcv=document.createElement('canvas'))).getContext('2d');cv.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
           if(cv.measureText(a+b).width>room){prevTop=top;continue}
           fails.push({wall:'word-split',el:name(e),path:path.join(' < '),text:(a+'|'+b).slice(0,40),value:'"'+a.slice(-12)+'|'+b.slice(0,12)+'" broken over 2 lines',need:'whole words',box:[q.x,q.y+scrollY,Math.max(q.width,6),q.height]})}
@@ -97,6 +101,9 @@ for(const e of document.body.querySelectorAll('*')){
       for(const q of rg.getClientRects()){let L=q.left,T=q.top,R=q.right,B=q.bottom;
         // only the part that shows: cut by every box on the way up that hides its overflow (a clamp's hidden lines draw nothing)
         for(let c=e;c&&c!==document.body;c=c.parentElement){const cs=getComputedStyle(c);if(cs.overflowX!=='visible'||cs.overflowY!=='visible'){const b=c.getBoundingClientRect();L=Math.max(L,b.left);T=Math.max(T,b.top);R=Math.min(R,b.right);B=Math.min(B,b.bottom)}}
+        // covered: a line on screen under a solid background drawn on top of it (a popup's card over the page) is not drawn;
+        // text on top with no solid background behind it still counts as an overlap
+        const mx=(L+R)/2,my=(T+B)/2;if(mx>=0&&my>=0&&mx<W&&my<H){const top=document.elementFromPoint(mx,my);if(top&&!e.contains(top)&&!top.contains(e)&&!(top.closest&&top.closest('#uxmark'))){let hid=false;for(let q=top;q&&!q.contains(e);q=q.parentElement){const bq=parse(getComputedStyle(q).backgroundColor);if(bq&&bq[3]>=0.95){hid=true;break}}if(hid)continue}}
         if(R-L>1&&B-T>1)lines.push({e,txt,x:L,y:T+scrollY,w:R-L,h:B-T})}}
   }
   // W2 select text: the picked option's text wider than the box can show (the arrow takes 20 px unless appearance is none)
