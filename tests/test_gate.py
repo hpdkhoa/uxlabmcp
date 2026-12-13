@@ -110,3 +110,13 @@ def test_word_split_and_spill_are_measured(planted):
         assert p.get("word-split", 0) >= 1 and p.get("text-spill", 0) >= 1, p
         splits = [f["value"] for f in r[f"planted-{size}"]["fails"] if f["wall"] == "word-split"]
         assert any("collabora" in v for v in splits), splits
+
+
+def test_a_path_wider_than_its_own_line_may_break_but_not_in_a_squeezed_box(tmp_path):
+    # the owner, 2026-12-13: "G: own line, 11rem floor"
+    s = gate.run(str(tmp_path), pages=[["paths", (FIX / "paths.html").resolve().as_uri()]], settle_ms=500)
+    r = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))
+    for size in ("desk", "phone"):
+        splits = [f["text"] for f in r[f"paths-{size}"]["fails"] if f["wall"] == "word-split"]
+        assert not any("CLAUDE" in t for t in splits), splits  # the list line path: allowed
+        assert any("d.md" in t or "K:" in t for t in splits), splits  # the squeezed box: still a fail

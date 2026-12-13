@@ -1,0 +1,9 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;background:#1a1a1a;color:#f8f8f8;font:15px Tahoma}.card{width:330px;border:1px solid #888;padding:8px;overflow-wrap:break-word}
+ul{padding-left:40px;margin:0}</style></head>
+<body>
+<!-- the owner, 2026-12-13 ("G: own line, 11rem floor"): a path wider than its list line, narrower than its card, may break -->
+<div class="card"><ul><li id="listpath">see K:\Projects\gitHub\ChoiNao\docs\CLAUDE.md)</li></ul></div>
+<!-- a path in a box squeezed under 11rem still fails -->
+<div class="card"><div id="squeezed" style="width:60px">K:\a\b\c\d.md</div></div>
+</body></html>

@@ -88,10 +88,11 @@ for(const e of document.body.querySelectorAll('*')){
            if(a.length===k)a=pre.match(/\\S*$/)[0]+a;if(k+b.length===T.length)b=b+post.match(/^\\S*/)[0];}
           // a token wider than its section (or the screen line) can never fit whole: that break is allowed (a long path or id)
           const sec=e.closest('section,main,dialog')||document.body;let room=Math.min(sec.clientWidth||W,W)-32;
-          // the owner, 2026-12-13 ("Card width counts"): a token wider than the card or chip that holds it (the nearest box with a
-          // border or a background) may break too, as one wider than its section; only a path, link or id (a \ / : . _ or digit in
-          // it), so a plain word squeezed in a narrow card stays a fail (the bug of 2026-12-12)
-          if(/[\\/:._\d]/.test(a+b))for(let c=e;c&&c!==sec;c=c.parentElement){const cs=getComputedStyle(c);const bg=parse(cs.backgroundColor);if((bg&&bg[3]>0.05)||parseFloat(cs.borderLeftWidth)>0||parseFloat(cs.borderRightWidth)>0){room=Math.min(room,c.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight));break}}
+          // the owner, 2026-12-13 ("Card width counts", then "G: own line, 11rem floor"): a path, link or id (a \ / : . _ or digit
+          // in it) wider than its own line (the block that holds it, less its padding: a list line, a picture caption) can not fit
+          // whole there and may break; the room never goes under 11rem, so a box squeezed narrow still fails; a plain word
+          // squeezed in a narrow card stays a fail (the bug of 2026-12-12)
+          if(/[\\/:._\d]/.test(a+b)){let c=e;while(c&&c!==sec&&getComputedStyle(c).display.startsWith('inline'))c=c.parentElement;if(c){const cs=getComputedStyle(c);const own=c.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);const floor=11*parseFloat(getComputedStyle(document.documentElement).fontSize);room=Math.min(room,Math.max(own,floor))}}
           const cv=(window.__uxcv||(window.__uxcv=document.createElement('canvas'))).getContext('2d');cv.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
           if(cv.measureText(a+b).width>room){prevTop=top;continue}
           fails.push({wall:'word-split',el:name(e),path:path.join(' < '),text:(a+'|'+b).slice(0,40),value:'"'+a.slice(-12)+'|'+b.slice(0,12)+'" broken over 2 lines',need:'whole words',box:[q.x,q.y+scrollY,Math.max(q.width,6),q.height]})}
