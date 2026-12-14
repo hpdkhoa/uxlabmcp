@@ -152,3 +152,21 @@ def test_a_card_opened_on_a_phone_is_measured(tmp_path):
     assert s["pages"]["card-phone~open"]["walls"].get("fits-width", 0) == 1, s["pages"]["card-phone~open"]
     assert "card-desk~open" not in s["pages"]
     assert (tmp_path / "out" / "card-phone-open.png").exists()
+
+
+def test_a_line_half_under_a_popup_does_not_overlap_the_popup_text(tmp_path):
+    # s11 (the owner, 2026-12-14: item popup in the middle of the screen; "Skip covered text"): a page line whose middle
+    # is outside the popup but whose end runs under it is hidden there, so the popup's text over it is no overlap.
+    # Two texts drawn over each other with no popup between them stay a fail.
+    page = tmp_path / "pop.html"
+    page.write_text('<!doctype html><body style="margin:0;font:30px Tahoma;background:#1a1a1a;color:#f8f8f8">'
+                    '<h1 style="position:absolute;left:10px;top:100px;margin:0;font-size:30px;white-space:nowrap">A long page title that runs under the popup</h1>'
+                    '<div style="position:fixed;left:400px;top:80px;width:600px;height:300px;background:#1a1a1a;border:1px solid #555">'
+                    '<p style="margin:20px 0 0 10px">Popup row text here</p></div>'
+                    '<p style="position:absolute;left:10px;top:600px;margin:0">Overlap one</p>'
+                    '<p style="position:absolute;left:30px;top:605px;margin:0">Overlap two</p></body>', encoding="utf-8")
+    gate.run(str(tmp_path / "out"), pages=[["pop", page.resolve().as_uri()]], settle_ms=300, sizes=[["desk", 1920, 1080, False]])
+    r = json.loads((tmp_path / "out" / "results.json").read_text(encoding="utf-8"))
+    over = [f["text"] for f in r["pop-desk"]["fails"] if f["wall"] == "text-overlap"]
+    assert not any("popup" in t.lower() for t in over), over
+    assert any("Overlap" in t for t in over), over

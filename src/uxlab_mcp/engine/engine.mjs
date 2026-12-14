@@ -31,6 +31,19 @@ function fromDist(m) {
 ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && wait[m.id]) wait[m.id](m); else if (m.method === "Fetch.requestPaused") fromDist(m); };
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async (x) => { const r = await send("Runtime.evaluate", { expression: x, returnByValue: true, awaitPromise: true }); if (r.result.exceptionDetails) console.error("ERR", JSON.stringify(r.result.exceptionDetails).slice(0, 500)); return r.result.result?.value; };
+// s11 (the owner, 2026-12-14: Ctrl + Space search popup; Ctrl + Backspace item popup): a real key press, as a person types it
+const KEYS = { space: [" ", "Space", 32], backspace: ["Backspace", "Backspace", 8], escape: ["Escape", "Escape", 27] };
+async function press(name, ctrl = false) {
+  const [key, code, vk] = KEYS[name]; const base = { key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers: ctrl ? 2 : 0 };
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+}
+// the tab menu: its button where it is drawn (900 px and narrower), else Ctrl + Space opens it as a popup
+const MENU_SEL = ".tab-menu-list [role=menuitem], .tab-menu-list [role=option]:not([data-action])";
+async function openMenu() {
+  if (await ev("!!document.querySelector('.tab-menu-btn')?.checkVisibility()")) await ev("document.querySelector('.tab-menu-btn').click()");
+  else { await ev("document.querySelector('main.main')?.focus()"); await press("space", true); }
+  await sleep(500);
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 await send("Page.enable"); await send("Runtime.enable");
 if (job.dist) { await send("Network.enable"); await send("Network.setBypassServiceWorker", { bypass: true }); await send("Fetch.enable", { patterns: [{ urlPattern: job.base + "/*", requestStage: "Request" }] }); }
@@ -131,6 +144,11 @@ for(const e of document.body.querySelectorAll('*')){
 {const cell=200,grid=new Map(),seen=new Set();let uid=0;lines.forEach((l,i)=>{for(let gx=Math.floor(l.x/cell);gx<=Math.floor((l.x+l.w)/cell);gx++)for(let gy=Math.floor(l.y/cell);gy<=Math.floor((l.y+l.h)/cell);gy++){const k=gx+','+gy;if(!grid.has(k))grid.set(k,[]);grid.get(k).push(i)}});
 for(const ids of grid.values())for(let a=0;a<ids.length;a++)for(let b=a+1;b<ids.length;b++){const A=lines[ids[a]],B=lines[ids[b]];if(A.e===B.e||A.e.contains(B.e)||B.e.contains(A.e))continue;
   const ox=Math.min(A.x+A.w,B.x+B.w)-Math.max(A.x,B.x),oy=Math.min(A.y+A.h,B.y+B.h)-Math.max(A.y,B.y);if(ox<=4||oy<=Math.min(A.h,B.h)/3)continue;
+  // s11 ("Skip covered text", 2026-12-13): where the two cross, a line under a solid popup is not drawn there; a page
+  // line half under a popup crosses the popup's own text only in its hidden part (the gate read its middle only)
+  {const cx=Math.max(A.x,B.x)+ox/2,cy=Math.max(A.y,B.y)+oy/2-scrollY;if(cx>=0&&cy>=0&&cx<W&&cy<H){const top=document.elementFromPoint(cx,cy);
+   const under=(e)=>{if(!top||e.contains(top)||top.contains(e)||(top.closest&&top.closest('#uxmark')))return false;for(let q=top;q&&!q.contains(e);q=q.parentElement){const bq=parse(getComputedStyle(q).backgroundColor);if(bq&&bq[3]>=0.95)return true}return false};
+   if(under(A.e)||under(B.e))continue}}
   for(const x of [A.e,B.e])if(x.__uxid===undefined)x.__uxid=++uid;const key=Math.min(A.e.__uxid,B.e.__uxid)+'|'+Math.max(A.e.__uxid,B.e.__uxid);if(seen.has(key))continue;seen.add(key);
   fails.push({wall:'text-overlap',el:name(A.e)+' + '+name(B.e),text:(A.txt+' / '+B.txt).slice(0,60),value:Math.round(ox)+' x '+Math.round(oy)+' px drawn over each other',need:'0 px',box:[Math.max(A.x,B.x),Math.max(A.y,B.y),Math.max(ox,4),Math.max(oy,4)]})}}
 const bodyPx=parseFloat(getComputedStyle(document.body).fontSize);const needBody=${phone ? 17 : 30};
@@ -151,9 +169,9 @@ if (job.tabs) {
   await send("Emulation.setDeviceMetricsOverride", { width: 1920, height: 1080, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: job.base + "/" }); await sleep(4000);
   // the menu also lists actions (Start a session, Start a plan) under the tabs, marked data-action: never opened as tabs
-  for (let i = 0; i < 40 && !(await ev("!!document.querySelector('.tab-menu-btn')")); i++) await sleep(500); // a slow first load (dist) waits up to 20 s more
-  await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(500);
-  const names = JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.tab-menu-list [role=menuitem], .tab-menu-list [role=option]:not([data-action])')].map(b=>b.childNodes[0].textContent.trim()))") || "[]");
+  for (let i = 0; i < 40 && !(await ev("!!document.querySelector('.tab-menu-btn, main.main')")); i++) await sleep(500); // a slow first load (dist) waits up to 20 s more
+  await openMenu();
+  const names = JSON.parse(await ev(`JSON.stringify([...document.querySelectorAll(${JSON.stringify(MENU_SEL)})].map(b=>b.childNodes[0].textContent.trim()))`) || "[]");
   if (!names.length) console.error("no tab menu: not signed in?");
   for (const n of names) if (!job.only || job.only.includes(n.toLowerCase())) jobs.push([n.toLowerCase(), "/", n]);
 } else for (const [p, path] of job.pages) jobs.push([p, path, null]);
@@ -162,8 +180,8 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
   await send("Page.navigate", { url: /^(file|https?):/.test(path) ? path : job.base + path });
   await sleep(tabName ? 6000 : SETTLE);
   if (tabName) {
-    await ev("document.querySelector('.tab-menu-btn')?.click()"); await sleep(400);
-    await ev(`[...document.querySelectorAll('.tab-menu-list [role=menuitem], .tab-menu-list [role=option]:not([data-action])')].find(b=>b.childNodes[0].textContent.trim()===${JSON.stringify(tabName)})?.click()`);
+    await openMenu();
+    await ev(`[...document.querySelectorAll(${JSON.stringify(MENU_SEL)})].find(b=>b.childNodes[0].textContent.trim()===${JSON.stringify(tabName)})?.click()`);
     await sleep(5000);
   }
   // open_all: every folded section and closed details opened first, so all the text the page can show is measured (the
@@ -177,8 +195,12 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
   // on a phone made the page 430 px wide on 390 and the gate, which never opened one, missed it. On the phone size the
   // first element that matches is clicked after the plain rows and the page is measured again as its own "~open" row.
   const phases = job.pair && job.css ? ["", "~after"] : [""];
+  // s11: a tab pick on a wide screen opens the tab's item popup; it is measured as its own "~items" row, then Escape
+  // closes it and the body is measured
+  if (tabName && (await ev("!!document.querySelector('aside.items-pop')?.checkVisibility()"))) phases.unshift("~items");
   if (mob && job.open_first && job.open_first.length) phases.push("~open");
   for (const phase of phases) {
+    if (phase === "" && phases[0] === "~items") { await press("escape"); await sleep(800); }
     if (phase === "~open") {
       await ev("document.getElementById('uxmark')?.remove()");
       const hit = await ev(`(()=>{for(const q of ${JSON.stringify(job.open_first)}){const e=document.querySelector(q);if(e){e.scrollIntoView({block:'center'});e.click();return q}}return ''})()`);

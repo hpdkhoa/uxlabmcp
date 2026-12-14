@@ -27,6 +27,15 @@ if (!t) { console.error("chrome did not start"); process.exit(2); }
 const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r)); let id = 0; const wait = {};
 const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait[i] = r; ws.send(JSON.stringify({ id: i, method, params })); });
 const ev = async (x) => { const r = await send("Runtime.evaluate", { expression: x, returnByValue: true, awaitPromise: true }); if (r.result?.exceptionDetails) console.error("ERR", JSON.stringify(r.result.exceptionDetails).slice(0, 400)); return r.result?.result?.value; };
+// s11 (the owner, 2026-12-14): wider than 900 px the tab menu has no button; Ctrl + Space opens it as a popup
+async function ctrlSpace() {
+  const base = { key: " ", code: "Space", windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 32, modifiers: 2 };
+  await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base }); await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+}
+async function openMenu() {
+  if (await ev(FIND({ sel: ".tab-menu-btn" }))) await click({ sel: ".tab-menu-btn" });
+  else { await ev("document.querySelector('main.main')?.focus()"); await ctrlSpace(); }
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- writes held -------------------------------------------------------------------------------------------------
@@ -176,9 +185,9 @@ for (const flow of job.flows) for (const [sname, w, h, mob, reduce] of passes) {
     await ev(ARM(st.expect)); await sleep(60);
     let box = null;
     if (st.do === "tab") { // the dashboard tab menu: open it (a transition of its own is not measured), then the tab
-      const m = await ev(FIND({ sel: ".tab-menu-btn" })); if (m) { await click({ sel: ".tab-menu-btn" }); await sleep(500); await ev(ARM(st.expect)); await sleep(60); }
+      await openMenu(); await sleep(500); await ev(ARM(st.expect)); await sleep(60);
       box = await click({ sel: ".tab-menu-list [role=menuitem], .tab-menu-list [role=option]:not([data-action])", text: st.tab });
-      if (!box) { await sleep(1500); await click({ sel: ".tab-menu-btn" }); await sleep(800); await ev(ARM(st.expect)); await sleep(60); box = await click({ sel: ".tab-menu-list [role=menuitem], .tab-menu-list [role=option]:not([data-action])", text: st.tab }); } // the menu was slow: once more
+      if (!box) { await sleep(1500); await openMenu(); await sleep(800); await ev(ARM(st.expect)); await sleep(60); box = await click({ sel: ".tab-menu-list [role=menuitem], .tab-menu-list [role=option]:not([data-action])", text: st.tab }); } // the menu was slow: once more
     } else if (st.do === "click") box = await click(st);
     if (st.do !== "wait" && !box) { rows.push({ step: st.name, error: "not found: " + JSON.stringify({ sel: st.sel, text: st.text || st.tab }) }); console.log(`${where}: not found`); break; }
     // settle: 1 s with no visible change after the expected result (or the first change), 12 s at most
