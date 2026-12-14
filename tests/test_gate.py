@@ -136,3 +136,19 @@ def test_text_inside_a_box_is_held_to_the_font_floor(tmp_path):
     for size in ("desk", "phone"):
         floor = [f for f in r[f"boxes-{size}"]["fails"] if f["wall"] == "font-floor"]
         assert sorted(f["text"] for f in floor) == ["Search all sessions", "a draft"], floor
+
+
+def test_a_card_opened_on_a_phone_is_measured(tmp_path):
+    # P18 (the owner, 2026-12-14: "Build P18"): a result card opened on a phone made the page 430 px wide on 390; the
+    # gate never opened one and missed it. With open_first the phone size clicks the first match and measures again.
+    page = tmp_path / "card.html"
+    page.write_text('<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0;font:17px Tahoma;background:#1a1a1a;color:#f8f8f8">'
+                    '<div style="display:grid;grid-template-columns:1fr"><main><ul><li class="row" '
+                    'onclick="document.getElementById(\'c\').hidden=false">a result</li></ul>'
+                    '<div id="c" hidden><span style="white-space:nowrap">Mark reviewed and keep this line whole</span>'
+                    '<div style="min-width:430px">wide card</div></div></main></div></body>', encoding="utf-8")
+    s = gate.run(str(tmp_path / "out"), pages=[["card", page.resolve().as_uri()]], settle_ms=300, open_first=["li.row"])
+    assert s["pages"]["card-phone"]["pass"], s["pages"]["card-phone"]  # closed: nothing past the screen
+    assert s["pages"]["card-phone~open"]["walls"].get("fits-width", 0) == 1, s["pages"]["card-phone~open"]
+    assert "card-desk~open" not in s["pages"]
+    assert (tmp_path / "out" / "card-phone-open.png").exists()

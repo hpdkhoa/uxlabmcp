@@ -173,15 +173,25 @@ for (const [pname, path, tabName] of jobs) for (const [sname, w, h, mob] of SIZE
     if (!n) break; await sleep(2000);
   }
   // pair: the same loaded page measured without and then with the css, so before and after share data and view
-  for (const phase of job.pair && job.css ? ["", "~after"] : [""]) {
-    if (job.css && (phase || !job.pair)) { await ev(INJECT(job.css)); await sleep(800); }
+  // open_first (P18, the owner, 2026-12-14: "Build P18", with the check taught to open a card on phones): a card opened
+  // on a phone made the page 430 px wide on 390 and the gate, which never opened one, missed it. On the phone size the
+  // first element that matches is clicked after the plain rows and the page is measured again as its own "~open" row.
+  const phases = job.pair && job.css ? ["", "~after"] : [""];
+  if (mob && job.open_first && job.open_first.length) phases.push("~open");
+  for (const phase of phases) {
+    if (phase === "~open") {
+      await ev("document.getElementById('uxmark')?.remove()");
+      const hit = await ev(`(()=>{for(const q of ${JSON.stringify(job.open_first)}){const e=document.querySelector(q);if(e){e.scrollIntoView({block:'center'});e.click();return q}}return ''})()`);
+      if (!hit) { console.log(`${pname}-${sname}~open: nothing to open`); continue; }
+      await sleep(SETTLE);
+    } else if (job.css && (phase || !job.pair)) { await ev(INJECT(job.css)); await sleep(800); }
     await ev("document.getElementById('uxmark')?.remove()");
     await ev("document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))"); // painted before it is read
     const res = JSON.parse(await ev(MEASURE(mob)));
-    res.url = path; res.css = !!(job.css && (phase || !job.pair)); all[`${pname}-${sname}${phase}`] = res;
+    res.url = path; res.css = !!(job.css && (phase === "~after" || !job.pair)); all[`${pname}-${sname}${phase}`] = res;
     await ev(MARK(res.fails.filter((f) => f.box[2] && (!job.mark || job.mark.includes(f.wall))).slice(0, job.max_marks || 60)));
     const s = await send("Page.captureScreenshot", { format: "png", clip: { x: 0, y: 0, width: w, height: Math.min(res.pageHeight, 4000), scale: 1 }, captureBeyondViewport: true });
-    fs.writeFileSync(`${OUT}/${pname}-${sname}${phase ? "-after" : ""}.png`, Buffer.from(s.result.data, "base64"));
+    fs.writeFileSync(`${OUT}/${pname}-${sname}${phase ? "-" + phase.slice(1) : ""}.png`, Buffer.from(s.result.data, "base64"));
     const by = {}; for (const f of res.fails) by[f.wall] = (by[f.wall] || 0) + 1;
     console.log(`${pname}-${sname}${phase}: body ${res.body}px, ${res.texts} texts`, JSON.stringify(by));
   }

@@ -32,13 +32,13 @@ def tmp_root() -> str:
 
 def run(out: str, *, base: str = "", pages: list | None = None, tabs: bool = False, only: list | None = None,
         profile: str | None = None, sizes: list | None = None, css: str = "", pair: bool = False, mark: list | None = None, settle_ms: int = 3500,
-        timeout: int = 900, dist: str = "", open_all: bool = False) -> dict:
+        timeout: int = 900, dist: str = "", open_all: bool = False, open_first: list | None = None) -> dict:
     node = shutil.which("node")
     if not node:
         raise RuntimeError("node is not on PATH; the engine needs Node 22+ (built-in WebSocket)")
     os.makedirs(out, exist_ok=True)
     job = {"base": base.rstrip("/"), "pages": pages or [], "tabs": tabs, "only": only, "profile": profile,
-           "tmp": tmp_root(), "out": out, "sizes": sizes or [DESK, PHONE], "css": css, "pair": pair, "mark": mark, "settle_ms": settle_ms, "dist": dist.replace("\\", "/").rstrip("/"), "open_all": open_all}
+           "tmp": tmp_root(), "out": out, "sizes": sizes or [DESK, PHONE], "css": css, "pair": pair, "mark": mark, "settle_ms": settle_ms, "dist": dist.replace("\\", "/").rstrip("/"), "open_all": open_all, "open_first": open_first or []}
     jf = pathlib.Path(out) / "job.json"
     jf.write_text(json.dumps(job, indent=1), encoding="utf-8")
     p = subprocess.run([node, str(ENGINE), str(jf)], capture_output=True, text=True, timeout=timeout)
