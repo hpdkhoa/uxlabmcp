@@ -39,7 +39,8 @@ async function openMenu() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- writes held -------------------------------------------------------------------------------------------------
-const READ_OPS = new Set(["seq", "find", "get", "count", "changes"]);
+// "many" is the bridge's batch of reads (dataapi.py lets only reads into it), so it passes like a read
+const READ_OPS = new Set(["seq", "find", "get", "count", "changes", "many"]);
 const held = []; let where = ""; const bridges = new Map(); // each bridge url -> its auth, seen on a /data read; the truth reads ask them all
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".ico": "image/x-icon", ".woff2": "font/woff2" };
 // allow_writes (the owner, 2026-12-12: "create new test plan to try and remove after done"): a /data write is sent only

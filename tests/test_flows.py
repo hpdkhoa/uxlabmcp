@@ -67,14 +67,14 @@ def test_numbers_and_strips(run):
 
 
 def test_writes_are_held(tmp_path):
-    """A click that writes (POST /data op set) gets a stub answer and never reaches the server; a read (op find) does."""
+    """A click that writes (POST /data op set) gets a stub answer and never reaches the server; a read (op find, op many) does."""
     import http.server
     import threading
     got = []
     page = (b"<!doctype html><meta charset=utf-8><body style='font:30px Tahoma;background:#1a1a1a;color:#f8f8f8'>"
             b"<button id=w>Write</button><p id=o></p><script>"
             b"const P=(op)=>fetch('/data',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer t'},body:JSON.stringify({op})});"
-            b"document.getElementById('w').onclick=async()=>{await P('find');const r=await P('set');document.getElementById('o').textContent='Saved '+(await r.text())};"
+            b"document.getElementById('w').onclick=async()=>{await P('find');await P('many');const r=await P('set');document.getElementById('o').textContent='Saved '+(await r.text())};"
             b"</script>")
 
     class H(http.server.BaseHTTPRequestHandler):
@@ -96,7 +96,7 @@ def test_writes_are_held(tmp_path):
         s = gate.run_flows(str(tmp_path), [flow], base=base, sizes=[gate.DESK], reduced_motion=False, settle_ms=800)
     finally:
         srv.shutdown()
-    assert got == ["find"], got
+    assert got == ["find", "many"], got  # many: the bridge's batch of reads
     assert s["held_writes"] == 1 and s["held"][0]["what"] == "set", s["held"]
 
 
