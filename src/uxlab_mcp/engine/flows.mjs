@@ -68,6 +68,10 @@ function verdict(req) {
   // the bridge's read-only paths (bridge files.py): health answer, file ticket, text, usage, folder list; /restart, /host,
   // /cleanup and /send change things and are held
   if (/^\/(health|ticket|text|usage|list)$/.test(u.pathname)) return "pass";
+  if (u.pathname === "/hooks") { // the sub agent hook of a box (bridge agentcap.py, dashboard 1412e77): "state" reads; "install" writes the box's Claude settings and is held
+    let action = null; try { action = JSON.parse(req.postData || "").action; } catch {}
+    return action === "state" ? "pass" : "hold:hooks " + (action || "unread body");
+  }
   if (/firestore\.googleapis\.com/.test(u.host) && /\/Listen\//.test(u.pathname)) return "pass";
   if (/(identitytoolkit|securetoken)\.googleapis\.com/.test(u.host)) return "pass";
   return "hold:" + m + " " + u.pathname.slice(0, 60);
